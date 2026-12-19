@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="description" content="DayTrack personal habit dashboard." />
+    <title>DayTrack Dashboard</title>
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <aside class="sidebar" aria-label="Primary navigation">
+        <a class="brand" href="index.html" aria-label="DayTrack home">
+          <span class="brand-mark" aria-hidden="true">D</span>
+          <span>DayTrack</span>
+        </a>
+
+        <nav class="sidebar-nav">
+          <p class="nav-label">Workspace</p>
+          <a class="nav-item active" href="#dashboard" data-view="dashboard" aria-current="page"
+            ><span class="nav-icon" aria-hidden="true">⌂</span
+            ><span>Dashboard</span></a
+          >
+          <a class="nav-item" href="#monthly-tracker" data-view="monthly-tracker"
+            ><span class="nav-icon" aria-hidden="true">▦</span
+            ><span>Monthly Tracker</span></a
+          >
+          <a class="nav-item" href="#statistics" data-view="statistics"
+            ><span class="nav-icon" aria-hidden="true">◒</span
+            ><span>Statistics</span></a
+          >
+          <p class="nav-label nav-label-settings">Manage</p>
+          <a class="nav-item" href="#settings" data-view="settings"
+            ><span class="nav-icon" aria-hidden="true">⚙</span
+            ><span>Settings</span></a
+          >
+        </nav>
+
+        <div class="sidebar-footer">
+          <div class="profile-avatar" aria-hidden="true">P</div>
+          <div><strong>Personal space</strong><span>Keep showing up</span></div>
+          <button
+            class="more-button"
+            type="button"
+            aria-label="More profile options"
+          >
+            •••
+          </button>
+        </div>
+      </aside>
+      <main class="dashboard-main">
+        <header class="dashboard-header" id="dashboard-header">
+          <div>
+            <p class="eyebrow">Overview</p>
+            <h1>Daily Dashboard</h1>
+            <p class="current-date" id="current-date">Loading date...</p>
+          </div>
+          <div class="dashboard-actions">
+            <button class="secondary-button manage-archived-button" type="button" id="manage-archived-button">Manage Archived Habits</button>
+            <button class="add-habit-button" type="button" id="add-habit-button">
+              <span aria-hidden="true">+</span>Add Habit
+            </button>
+          </div>
+        </header>
+
+        <div id="dashboard-view" class="app-view">
+        <section class="summary-grid" aria-label="Habit summary">
+          <article class="summary-card">
+            <div class="summary-card-heading">
+              <span>Completed Habits</span
+              ><span class="summary-icon purple-icon" aria-hidden="true"
+                >✓</span
+              >
+            </div>
+            <strong class="summary-value" id="completed-habits-value"></strong>
+            <p>Keep building your rhythm</p>
+          </article>
+          <article class="summary-card">
+            <div class="summary-card-heading">
+              <span>Daily Progress</span
+              ><span class="summary-icon blue-icon" aria-hidden="true">↗</span>
+            </div>
+            <strong class="summary-value" id="daily-progress-value"></strong>
+            <div class="progress-track" id="daily-progress-track" aria-label="Daily progress">
+              <span class="progress-bar"></span>
+            </div>
+          </article>
+          <article class="summary-card">
+            <div class="summary-card-heading">
+              <span>Current Streak</span
+              ><span class="summary-icon orange-icon" aria-hidden="true"
+                >♨</span
+              >
+            </div>
+            <strong class="summary-value" id="current-streak-value"></strong>
+            <p id="current-streak-description">Complete all habits to start a streak</p>
+          </article>
+        </section>
+
+        <section class="habits-section" aria-labelledby="habits-heading">
+          <div class="section-heading">
+            <div>
+              <h2 id="habits-heading">Today's Habits</h2>
+              <p>Small steps, repeated daily.</p>
+            </div>
+            <span class="habit-count" id="habit-count"></span>
+          </div>
+
+          <div class="habits-grid" id="habits-grid"></div>
+        </section>
+        </div>
+
+        <section id="monthly-tracker-view" class="app-view monthly-tracker-view" hidden aria-labelledby="monthly-tracker-heading">
+          <div class="tracker-header">
+            <div>
+              <p class="eyebrow">Workspace</p>
+              <h1 id="monthly-tracker-heading">Monthly Tracker</h1>
+              <p class="current-date">Review and correct your daily progress.</p>
+            </div>
+            <div class="month-controls" aria-label="Month navigation">
+              <button class="month-nav-button" type="button" id="previous-month-button" aria-label="Previous month">‹</button>
+              <strong id="selected-month-label">Loading month...</strong>
+              <button class="month-nav-button" type="button" id="next-month-button" aria-label="Next month">›</button>
+              <button class="today-button" type="button" id="today-month-button">Today</button>
+            </div>
+          </div>
+
+          <section class="summary-grid monthly-summary-grid" aria-label="Monthly summary">
+            <article class="summary-card">
+              <div class="summary-card-heading"><span>Monthly Completion</span><span class="summary-icon purple-icon" aria-hidden="true">✓</span></div>
+              <strong class="summary-value" id="monthly-rate-value"></strong>
+              <p id="monthly-rate-detail"></p>
+            </article>
+            <article class="summary-card">
+              <div class="summary-card-heading"><span>Perfect Days</span><span class="summary-icon blue-icon" aria-hidden="true">✦</span></div>
+              <strong class="summary-value" id="perfect-days-value"></strong>
+              <p>All eligible habits completed</p>
+            </article>
+            <article class="summary-card">
+              <div class="summary-card-heading"><span>Habit Completions</span><span class="summary-icon orange-icon" aria-hidden="true">↗</span></div>
+              <strong class="summary-value" id="monthly-completions-value"></strong>
+              <p id="monthly-completions-detail"></p>
+            </article>
+          </section>
+
+          <div class="tracker-table-shell">
+            <table class="monthly-table" id="monthly-table">
+              <caption class="sr-only">Habit completion tracker for the selected month</caption>
+              <thead id="monthly-table-head"></thead>
+              <tbody id="monthly-table-body"></tbody>
+            </table>
+          </div>
+          <div class="tracker-footer">
+            <p class="tracker-help">Click an eligible day to correct its completion record. Future and inactive dates cannot be edited.</p>
+            <div class="status-legend" aria-label="Habit table status legend">
+              <span><i class="legend-swatch legend-complete" aria-hidden="true">✓</i>Completed</span>
+              <span><i class="legend-swatch legend-missed" aria-hidden="true">×</i>Missed</span>
+              <span><i class="legend-swatch legend-today" aria-hidden="true">○</i>Today</span>
+              <span><i class="legend-swatch legend-future" aria-hidden="true">·</i>Future</span>
+              <span><i class="legend-swatch legend-inactive" aria-hidden="true">—</i>Inactive</span>
+            </div>
+          </div>
+
+          <section class="consistency-section" aria-labelledby="consistency-heading">
+            <div class="consistency-heading">
+              <div>
+                <h2 id="consistency-heading">Monthly Consistency</h2>
+                <p>Daily completion across habits eligible on each date.</p>
+              </div>
+              <div class="calendar-legend" aria-label="Consistency calendar legend">
+                <span><i class="calendar-swatch calendar-complete" aria-hidden="true"></i>100%</span>
+                <span><i class="calendar-swatch calendar-partial" aria-hidden="true"></i>Partial</span>
+                <span><i class="calendar-swatch calendar-missed" aria-hidden="true"></i>0% past</span>
+                <span><i class="calendar-swatch calendar-neutral" aria-hidden="true"></i>Future / none</span>
+              </div>
+            </div>
+            <div class="consistency-calendar" id="consistency-calendar" role="grid" aria-label="Monthly consistency calendar"></div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <div class="modal-backdrop" id="habit-modal" hidden>
+      <section class="modal-card" role="dialog" aria-modal="true" aria-labelledby="habit-modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">Habit details</p>
+            <h2 id="habit-modal-title">Add Habit</h2>
+          </div>
+          <button class="modal-close" type="button" data-close-habit-modal aria-label="Close dialog">×</button>
+        </div>
+        <form id="habit-form">
+          <label class="form-field">
+            <span>Habit name <em aria-hidden="true">*</em></span>
+            <input id="habit-name" name="name" type="text" maxlength="80" required autocomplete="off" />
+          </label>
+          <label class="form-field">
+            <span>Description <small>Optional</small></span>
+            <textarea id="habit-description" name="description" maxlength="160" rows="3"></textarea>
+          </label>
+          <label class="form-field">
+            <span>Category</span>
+            <select id="habit-category" name="category">
+              <option>Morning</option>
+              <option>Afternoon</option>
+              <option>Evening</option>
+              <option>All day</option>
+              <option>Health</option>
+              <option>Mindfulness</option>
+              <option>Productivity</option>
+              <option>Personal</option>
+            </select>
+          </label>
+          <fieldset class="form-field emoji-field">
+            <legend>Emoji icon</legend>
+            <div class="emoji-options" id="emoji-options"></div>
+          </fieldset>
+          <div class="modal-actions">
+            <button class="secondary-button" type="button" data-close-habit-modal>Cancel</button>
+            <button class="primary-button" type="submit" id="habit-submit-button">Add Habit</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="archive-modal" hidden>
+      <section class="modal-card confirmation-card" role="dialog" aria-modal="true" aria-labelledby="archive-modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">Archive habit</p>
+            <h2 id="archive-modal-title">Archive this habit?</h2>
+          </div>
+          <button class="modal-close" type="button" data-close-archive-modal aria-label="Close dialog">×</button>
+        </div>
+        <p class="confirmation-copy" id="archive-modal-copy">This habit will leave your daily dashboard. Its completion history will be kept.</p>
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-archive-modal>Cancel</button>
+          <button class="danger-button" type="button" id="confirm-archive-button">Archive Habit</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="archived-habits-modal" hidden>
+      <section class="modal-card archived-habits-card" role="dialog" aria-modal="true" aria-labelledby="archived-habits-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow">Dashboard management</p>
+            <h2 id="archived-habits-title">Archived Habits</h2>
+          </div>
+          <button class="modal-close" type="button" data-close-archived-habits-modal aria-label="Close dialog">×</button>
+        </div>
+        <p class="confirmation-copy">Archived habits are hidden from your daily list but retain their historical records.</p>
+        <div class="archived-habits-list" id="archived-habits-list"></div>
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-archived-habits-modal>Close</button>
+        </div>
+      </section>
+    </div>
+
+    <div class="modal-backdrop" id="delete-modal" hidden>
+      <section class="modal-card confirmation-card delete-confirmation-card" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+        <div class="modal-heading">
+          <div>
+            <p class="eyebrow delete-eyebrow">Permanent deletion</p>
+            <h2 id="delete-modal-title">Delete this habit permanently?</h2>
+          </div>
+          <button class="modal-close" type="button" data-close-delete-modal aria-label="Close dialog">×</button>
+        </div>
+        <p class="confirmation-copy" id="delete-modal-copy">This habit and all of its historical completion records will be permanently removed.</p>
+        <div class="modal-actions">
+          <button class="secondary-button" type="button" data-close-delete-modal>Cancel</button>
+          <button class="danger-button delete-confirm-button" type="button" id="confirm-delete-button"><span class="trash-icon" aria-hidden="true">🗑</span>Delete Permanently</button>
+        </div>
+      </section>
+    </div>
+    <script src="js/app.js"></script>
+  </body>
+</html>
