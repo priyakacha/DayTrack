@@ -1,0 +1,77 @@
+/* Permanent semantic color rules, after the existing layout cascade. */
+body, .dashboard-main { background: var(--slate-page); }
+.sidebar, .form-field input, .form-field textarea, .form-field select, .emoji-option { background: var(--slate-sidebar); }
+.modal-card, .habit-card, .summary-card, .analytics-card, .habit-menu-list { background: var(--slate-card); color: var(--slate-text); }
+.nav-item.active, .primary-button, .add-habit-button, .statistics-filter.active { background: var(--slate-accent); border-color: var(--slate-accent); color: var(--slate-button-text); }
+.primary-button:hover, .add-habit-button:hover, .nav-item.active:hover { background: var(--slate-hover); }
+.habit-card:hover, .habit-menu-list button:hover, .secondary-button:hover { background: var(--slate-icon); }
+.habit-menu-list .edit-action, .habit-menu-list .archive-action, #confirm-archive-button { color: var(--slate-text); }
+#confirm-archive-button { background: var(--slate-accent); border-color: var(--slate-accent); }
+.habit-menu-list .delete-action, .habit-menu-list .delete-action::before { color: var(--slate-missed); }
+.danger-button { background: var(--slate-danger); border-color: var(--slate-danger); color: var(--slate-button-text); }
+.progress-ring-value, .chart-trend-line { stroke: var(--slate-complete); }
+.chart-point { fill: var(--slate-complete); stroke: var(--slate-card); }
+.chart-trend-area { fill: var(--slate-complete); fill-opacity: .14; pointer-events: none; }
+.chart-grid-line { stroke: var(--slate-border); stroke-dasharray: 6 6; }
+.chart-axis-label, .chart-date-label { fill: var(--slate-secondary); }
+.stats-habit-progress, .progress-ring-track { background: var(--slate-icon); stroke: var(--slate-icon); }
+.stats-habit-progress-bar { background: var(--slate-complete); }
+.custom-checkbox { background: var(--slate-pending); }
+.habit-check input:checked + .custom-checkbox { background: var(--slate-complete); }
+.habit-check input:checked + .custom-checkbox::after { color: var(--slate-page); }
+.calendar-cell.calendar-complete, .calendar-complete { background: var(--slate-complete-bg); }
+.calendar-cell.calendar-missed, .calendar-missed { background: var(--slate-missed-bg); }
+.calendar-cell.calendar-partial, .calendar-partial { background: var(--slate-partial-bg); }
+.calendar-cell.calendar-complete .calendar-percent { color: var(--slate-complete); }
+.calendar-cell.calendar-missed .calendar-percent { color: var(--slate-missed); }
+.calendar-cell.calendar-partial .calendar-percent { color: var(--slate-partial); }
+.calendar-cell .calendar-date { color: var(--slate-text); }
+.monthly-table td.day-cell.complete-cell::before, .legend-complete { color: var(--slate-complete); background: var(--slate-complete-bg); }
+.monthly-table td.day-cell.missed-cell::before, .legend-missed { color: var(--slate-missed); background: var(--slate-missed-bg); }
+.monthly-table td.day-cell.future-cell, .monthly-table td.day-cell.ineligible-cell, .calendar-cell.calendar-future, .calendar-cell.calendar-no-habits { background: var(--slate-sidebar); }
+.calendar-cell.calendar-today { border-color: var(--slate-complete); }
+.backup-confirm-label input { accent-color: var(--slate-accent); }
+.backup-status.success { background: var(--slate-complete-bg); color: var(--slate-complete); }
+.backup-status.error { background: var(--slate-missed-bg); color: var(--slate-missed); }
+* { scrollbar-color: var(--slate-border) var(--slate-sidebar); }
+*:focus-visible { outline: 2px solid var(--slate-complete); outline-offset: 3px; }
+
+/* Approved modal and action menu components. */
+:root { --slate-destructive-text: #D99A9A; }
+.modal-backdrop { background: rgba(10, 18, 24, .65); }
+.modal-card { padding: 30px; border-radius: 20px; border-color: var(--slate-border); }
+.modal-card .modal-heading h2 { color: var(--slate-text); }
+.modal-subtitle, .modal-card .confirmation-copy { color: var(--slate-secondary); }
+.modal-close { display: grid; place-items: center; flex-shrink: 0; }
+.outline-icon { display: inline-block; width: 20px; height: 20px; flex: 0 0 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.modal-card .form-field { margin-bottom: 20px; }
+.modal-card .form-field input, .modal-card .form-field textarea, .modal-card .form-field select { background: var(--slate-sidebar); color: var(--slate-text); border-color: var(--slate-border); border-radius: 10px; }
+.modal-card input::placeholder, .modal-card textarea::placeholder { color: var(--slate-secondary); }
+.modal-card .emoji-options { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.modal-card .emoji-option { width: 100%; height: 44px; background: var(--slate-sidebar); border-color: var(--slate-border); }
+.modal-card .emoji-option[aria-pressed="true"] { background: var(--slate-accent); border-color: var(--slate-complete); box-shadow: 0 0 0 1px var(--slate-complete); }
+.modal-actions { border-top: 1px solid var(--slate-border); padding-top: 20px; }
+.modal-actions .secondary-button { background: transparent; border-color: transparent; color: var(--slate-secondary); }
+.modal-actions .secondary-button:hover { background: var(--slate-icon); color: var(--slate-text); }
+.habit-card { overflow: visible; }
+.habit-card:has(.habit-menu-button[aria-expanded="true"]) { z-index: 6; }
+.habit-menu-list { padding: 6px; border-radius: 12px; background: var(--slate-card); border-color: var(--slate-border); }
+.habit-menu-list button::before, .delete-confirmation-card .modal-heading::before { display: none; content: none; }
+.habit-menu-list button { white-space: nowrap; gap: 10px; }
+.habit-menu-list .edit-action, .habit-menu-list .archive-action { color: var(--slate-text); }
+.habit-menu-list .delete-action { color: var(--slate-destructive-text); border-top: 1px solid var(--slate-border); margin-top: 5px; padding-top: 13px; border-radius: 0 0 8px 8px; }
+.delete-symbol { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 18px; border-radius: 50%; background: var(--slate-missed-bg); color: var(--slate-destructive-text); }
+.delete-symbol .outline-icon { width: 26px; height: 26px; }
+.backup-warning { color: var(--slate-partial); }
+.modal-card button:disabled { opacity: .5; cursor: not-allowed; }
+
+.daily-progress-ring { display: block; width: 150px; height: 150px; min-width: 150px; max-width: 150px; min-height: 150px; max-height: 150px; flex: 0 0 150px; aspect-ratio: 1; }
+.daily-progress-ring .progress-ring-track, .daily-progress-ring .progress-ring-value { stroke-width: 9; }
+.daily-progress-ring .progress-ring-value { transform-origin: 80px 80px; }
+.daily-progress-ring .ring-value { font-size: 33px; }
+.daily-progress-ring .ring-label { font-size: 11px; }
+.habit-menu { align-self: center; margin-left: 4px; }
+.habit-menu-button { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--slate-icon); color: var(--slate-text); font-size: 24px; letter-spacing: 0; }
+.habit-menu-button::first-letter { font-size: inherit; }
+.habit-menu-button:hover, .habit-menu-button[aria-expanded="true"] { background: var(--slate-border); color: var(--slate-text); }
+.habit-menu-list { top: 40px; }

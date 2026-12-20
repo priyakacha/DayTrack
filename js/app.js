@@ -7,6 +7,7 @@ const habitsGrid = document.querySelector("#habits-grid");
 const completedHabitsValue = document.querySelector("#completed-habits-value");
 const dailyProgressValue = document.querySelector("#daily-progress-value");
 const progressTrack = document.querySelector("#daily-progress-track");
+const progressRingValue = document.querySelector("#progress-ring-value");
 const progressBar = document.querySelector(".progress-bar");
 const habitCount = document.querySelector("#habit-count");
 const currentStreakValue = document.querySelector("#current-streak-value");
@@ -14,6 +15,7 @@ const currentStreakDescription = document.querySelector("#current-streak-descrip
 const habitModal = document.querySelector("#habit-modal");
 const habitForm = document.querySelector("#habit-form");
 const habitModalTitle = document.querySelector("#habit-modal-title");
+const habitModalSubtitle = document.querySelector("#habit-modal-subtitle");
 const habitSubmitButton = document.querySelector("#habit-submit-button");
 const habitNameInput = document.querySelector("#habit-name");
 const habitDescriptionInput = document.querySelector("#habit-description");
@@ -24,10 +26,23 @@ const archiveModalCopy = document.querySelector("#archive-modal-copy");
 const confirmArchiveButton = document.querySelector("#confirm-archive-button");
 const archivedHabitsModal = document.querySelector("#archived-habits-modal");
 const archivedHabitsList = document.querySelector("#archived-habits-list");
+const backupModal = document.querySelector("#backup-modal");
+const openBackupButton = document.querySelector("#open-backup-button");
+const exportBackupButton = document.querySelector("#export-backup-button");
+const chooseBackupButton = document.querySelector("#choose-backup-button");
+const backupFileInput = document.querySelector("#backup-file-input");
+const backupFileName = document.querySelector("#backup-file-name");
+const backupPreview = document.querySelector("#backup-preview");
+const backupPreviewDate = document.querySelector("#backup-preview-date");
+const backupPreviewActive = document.querySelector("#backup-preview-active");
+const backupPreviewArchived = document.querySelector("#backup-preview-archived");
+const backupPreviewDays = document.querySelector("#backup-preview-days");
+const backupRestoreConfirm = document.querySelector("#backup-restore-confirm");
+const restoreBackupButton = document.querySelector("#restore-backup-button");
+const backupStatus = document.querySelector("#backup-status");
 const deleteModal = document.querySelector("#delete-modal");
 const deleteModalCopy = document.querySelector("#delete-modal-copy");
 const confirmDeleteButton = document.querySelector("#confirm-delete-button");
-const dashboardHeader = document.querySelector("#dashboard-header");
 const dashboardView = document.querySelector("#dashboard-view");
 const monthlyTrackerView = document.querySelector("#monthly-tracker-view");
 const monthlyTableHead = document.querySelector("#monthly-table-head");
@@ -39,6 +54,24 @@ const perfectDaysValue = document.querySelector("#perfect-days-value");
 const monthlyCompletionsValue = document.querySelector("#monthly-completions-value");
 const monthlyCompletionsDetail = document.querySelector("#monthly-completions-detail");
 const consistencyCalendar = document.querySelector("#consistency-calendar");
+const statisticsView = document.querySelector("#statistics-view");
+const statisticsFilters = document.querySelector("#statistics-filters");
+const statsPreviousMonthButton = document.querySelector("#stats-previous-month-button");
+const statsNextMonthButton = document.querySelector("#stats-next-month-button");
+const statsThisMonthButton = document.querySelector("#stats-this-month-button");
+const statsSelectedMonthLabel = document.querySelector("#stats-selected-month-label");
+const statsRateValue = document.querySelector("#stats-rate-value");
+const statsRateDetail = document.querySelector("#stats-rate-detail");
+const statsCompletionsValue = document.querySelector("#stats-completions-value");
+const statsCompletionsDetail = document.querySelector("#stats-completions-detail");
+const statsCurrentStreakValue = document.querySelector("#stats-current-streak-value");
+const statsCurrentStreakDetail = document.querySelector("#stats-current-streak-detail");
+const statsLongestStreakValue = document.querySelector("#stats-longest-streak-value");
+const statsLongestStreakDetail = document.querySelector("#stats-longest-streak-detail");
+const statsTrendDetail = document.querySelector("#stats-trend-detail");
+const statsChartStatus = document.querySelector("#stats-chart-status");
+const statsTrendChart = document.querySelector("#stats-trend-chart");
+const statsHabitList = document.querySelector("#stats-habit-list");
 const previousMonthButton = document.querySelector("#previous-month-button");
 const nextMonthButton = document.querySelector("#next-month-button");
 const todayMonthButton = document.querySelector("#today-month-button");
@@ -63,6 +96,9 @@ let selectedEmoji = EMOJI_CHOICES[0];
 let pendingArchiveId = null;
 let pendingDeleteId = null;
 let selectedMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let selectedStatisticsRange = "month";
+let selectedStatisticsMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let pendingBackup = null;
 
 function getLocalDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -86,6 +122,195 @@ function writeStorage(key, value) {
 
 function isValidDateKey(value) {
   return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
+const BACKUP_SCHEMA = "daytrack-backup";
+const BACKUP_SCHEMA_VERSION = 1;
+
+function isRealDateKey(value) {
+  return isValidDateKey(value) && getLocalDateKey(dateFromKey(value)) === value;
+}
+
+function collectCompletionRecords() {
+  const completions = {};
+  try {
+    for (let index = 0; index < localStorage.length; index += 1) {
+      const key = localStorage.key(index);
+      if (!key || !key.startsWith(COMPLETIONS_PREFIX)) continue;
+      const dateKey = key.slice(COMPLETIONS_PREFIX.length);
+      if (!isRealDateKey(dateKey)) continue;
+      const saved = localStorage.getItem(key);
+      if (!saved) continue;
+      const parsed = JSON.parse(saved);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      completions[dateKey] = Object.keys(parsed).reduce((record, habitId) => {
+        if (typeof parsed[habitId] === "boolean") record[habitId] = parsed[habitId];
+        return record;
+      }, {});
+    }
+  } catch (error) {
+    // Export the records collected before a storage read became unavailable.
+  }
+  return completions;
+}
+
+function createBackupPayload() {
+  return {
+    schema: BACKUP_SCHEMA,
+    schemaVersion: BACKUP_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    habits: habits.map((habit) => ({ ...habit })),
+    completions: collectCompletionRecords()
+  };
+}
+
+function validateBackupPayload(payload) {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "The backup must be a JSON object.";
+  if (payload.schema !== BACKUP_SCHEMA || payload.schemaVersion !== BACKUP_SCHEMA_VERSION) return "This backup schema is unsupported.";
+  if (typeof payload.exportedAt !== "string" || Number.isNaN(Date.parse(payload.exportedAt))) return "The backup export timestamp is invalid.";
+  if (!Array.isArray(payload.habits) || !payload.completions || typeof payload.completions !== "object" || Array.isArray(payload.completions)) return "The backup is missing habit or completion data.";
+
+  const habitIds = new Set();
+  for (const habit of payload.habits) {
+    if (!habit || typeof habit !== "object" || Array.isArray(habit)) return "A habit entry is invalid.";
+    if (["id", "name", "description", "category", "emoji"].some((field) => typeof habit[field] !== "string")) return "A habit entry has invalid details.";
+    if (!habit.id.trim() || !habit.name.trim() || habitIds.has(habit.id) || !isRealDateKey(habit.createdAt)) return "A habit entry has an invalid or duplicate ID/date.";
+    if (habit.archivedAt !== null && !isRealDateKey(habit.archivedAt)) return "A habit archive date is invalid.";
+    if (habit.archivedAt && habit.archivedAt < habit.createdAt) return "A habit archive date precedes its creation date.";
+    habitIds.add(habit.id);
+  }
+
+  for (const dateKey of Object.keys(payload.completions)) {
+    if (!isRealDateKey(dateKey)) return "A completion date is invalid.";
+    const record = payload.completions[dateKey];
+    if (!record || typeof record !== "object" || Array.isArray(record)) return "A completion record is invalid.";
+    for (const habitId of Object.keys(record)) {
+      if (!habitIds.has(habitId) || typeof record[habitId] !== "boolean") return "A completion record references invalid habit data.";
+    }
+  }
+  return null;
+}
+
+function setBackupStatus(message, type = "") {
+  if (!backupStatus) return;
+  backupStatus.textContent = message;
+  backupStatus.className = `backup-status${type ? ` ${type}` : ""}`;
+  backupStatus.hidden = !message;
+}
+
+function updateRestoreButton() {
+  if (restoreBackupButton) restoreBackupButton.disabled = !pendingBackup || !backupRestoreConfirm.checked;
+}
+
+function renderBackupPreview(payload) {
+  const activeCount = payload.habits.filter((habit) => !habit.archivedAt).length;
+  const archivedCount = payload.habits.length - activeCount;
+  backupPreviewDate.textContent = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(payload.exportedAt));
+  backupPreviewActive.textContent = String(activeCount);
+  backupPreviewArchived.textContent = String(archivedCount);
+  backupPreviewDays.textContent = String(Object.keys(payload.completions).length);
+  backupPreview.hidden = false;
+  updateRestoreButton();
+}
+
+function clearBackupPreview() {
+  pendingBackup = null;
+  backupPreview.hidden = true;
+  backupRestoreConfirm.checked = false;
+  updateRestoreButton();
+}
+
+function openBackupModal() {
+  clearBackupPreview();
+  backupFileInput.value = "";
+  backupFileName.textContent = "No file selected";
+  setBackupStatus("");
+  setModalVisibility(backupModal, true);
+}
+
+function closeBackupModal() {
+  setModalVisibility(backupModal, false);
+}
+
+function getBackupFileStamp(date = new Date()) {
+  return `${getLocalDateKey(date)}-${String(date.getHours()).padStart(2, "0")}${String(date.getMinutes()).padStart(2, "0")}${String(date.getSeconds()).padStart(2, "0")}`;
+}
+
+function exportBackup() {
+  const payload = createBackupPayload();
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+  const downloadUrl = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = downloadUrl;
+  link.download = `daytrack-backup-${getBackupFileStamp()}.json`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(downloadUrl), 0);
+  setBackupStatus("Backup exported successfully.", "success");
+}
+
+async function handleBackupFile(event) {
+  const file = event.target.files?.[0];
+  clearBackupPreview();
+  if (!file) {
+    backupFileName.textContent = "No file selected";
+    setBackupStatus("");
+    return;
+  }
+  backupFileName.textContent = file.name;
+  try {
+    const payload = JSON.parse(await file.text());
+    const validationError = validateBackupPayload(payload);
+    if (validationError) throw new Error(validationError);
+    pendingBackup = payload;
+    renderBackupPreview(payload);
+    setBackupStatus("Backup validated. Review the preview before restoring.", "success");
+  } catch (error) {
+    setBackupStatus(`Backup rejected: ${error.message || "The file could not be read."}`, "error");
+  }
+}
+
+function replaceStoredBackupData(payload) {
+  const completionKeys = [];
+  for (let index = 0; index < localStorage.length; index += 1) {
+    const key = localStorage.key(index);
+    if (key?.startsWith(COMPLETIONS_PREFIX)) completionKeys.push(key);
+  }
+  localStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(payload.habits));
+  completionKeys.forEach((key) => localStorage.removeItem(key));
+  Object.entries(payload.completions).forEach(([dateKey, record]) => {
+    localStorage.setItem(`${COMPLETIONS_PREFIX}${dateKey}`, JSON.stringify(record));
+  });
+}
+
+function refreshAllViews() {
+  habits = loadHabits();
+  renderHabits();
+  renderArchivedHabits();
+  renderMonthlyTracker();
+  renderStatistics();
+}
+
+function restoreBackup() {
+  if (!pendingBackup || !backupRestoreConfirm.checked) return;
+  const rollbackPayload = createBackupPayload();
+  try {
+    replaceStoredBackupData(pendingBackup);
+    refreshAllViews();
+    clearBackupPreview();
+    setBackupStatus("Backup restored successfully. All views have been refreshed.", "success");
+    backupFileName.textContent = "Backup restored";
+  } catch (error) {
+    try {
+      replaceStoredBackupData(rollbackPayload);
+      refreshAllViews();
+    } catch (rollbackError) {
+      setBackupStatus("Restore failed and automatic rollback also failed. Do not close this page; your data may need manual recovery.", "error");
+      return;
+    }
+    setBackupStatus(`Restore failed. Existing data was rolled back: ${error.message || "storage error"}`, "error");
+  }
 }
 
 function normalizeHabit(habit, fallback = {}) {
@@ -196,16 +421,30 @@ function closeMenus() {
   document.querySelectorAll(".habit-menu-list:not([hidden])").forEach((menu) => { menu.hidden = true; });
 }
 
+function createOutlineIcon(name) {
+  const paths = {
+    edit: "M14 5l5 5M4 20l4-1L20 7a2 2 0 0 0-4-4L4 15z",
+    archive: "M3 4h18v4H3zM5 8v12h14V8M9 12h6",
+    trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
+    close: "M6 6l12 12M18 6L6 18"
+  };
+  const icon = createSvgElement("svg", { viewBox: "0 0 24 24", class: "outline-icon", "aria-hidden": "true", focusable: "false" });
+  icon.append(createSvgElement("path", { d: paths[name] }));
+  return icon;
+}
+
 function createHabitActionMenu(habit, { includeArchive = false } = {}) {
-  const menuButton = createElement("button", "habit-menu-button", "•••");
+  const menu = createElement("div", "habit-menu");
+  const menuButton = createElement("button", "habit-menu-button", "⋮");
   menuButton.type = "button";
   menuButton.setAttribute("aria-label", `Actions for ${habit.name}`);
   menuButton.setAttribute("aria-expanded", "false");
   const menuList = createElement("div", "habit-menu-list");
   menuList.hidden = true;
 
-  const editButton = createElement("button", "", "Edit Habit");
+  const editButton = createElement("button", "edit-action", "Edit Habit");
   editButton.type = "button";
+  editButton.prepend(createOutlineIcon("edit"));
   editButton.addEventListener("click", () => {
     closeMenus();
     openHabitModal(habit.id);
@@ -215,6 +454,7 @@ function createHabitActionMenu(habit, { includeArchive = false } = {}) {
   if (includeArchive && !habit.archivedAt) {
     const archiveButton = createElement("button", "archive-action", "Archive Habit");
     archiveButton.type = "button";
+    archiveButton.prepend(createOutlineIcon("archive"));
     archiveButton.addEventListener("click", () => {
       closeMenus();
       openArchiveModal(habit.id);
@@ -224,7 +464,7 @@ function createHabitActionMenu(habit, { includeArchive = false } = {}) {
 
   const deleteButton = createElement("button", "delete-action");
   deleteButton.type = "button";
-  deleteButton.append(createElement("span", "trash-icon", "🗑"), document.createTextNode("Delete Permanently"));
+  deleteButton.append(createOutlineIcon("trash"), document.createTextNode("Delete Permanently"));
   deleteButton.addEventListener("click", () => {
     closeMenus();
     openDeleteModal(habit.id);
@@ -266,15 +506,17 @@ function renderHabits() {
       input.checked = savedCompletions[habit.id] === true;
       const checkbox = createElement("span", "custom-checkbox");
       checkbox.setAttribute("aria-hidden", "true");
+      const icon = createElement("span", "habit-emoji", habit.emoji);
+      icon.setAttribute("aria-hidden", "true");
       const copy = createElement("span", "habit-copy");
-      copy.append(createElement("strong", "", `${habit.emoji} ${habit.name}`));
-      copy.append(createElement("small", "", habit.description || "No description"));
-      label.append(input, checkbox, copy);
+      copy.append(createElement("strong", "", habit.name));
+      const secondaryText = habit.description ? `${habit.category} · ${habit.description}` : habit.category;
+      copy.append(createElement("small", "", secondaryText));
+      label.append(input, checkbox, icon, copy);
       activeHabitInputs.push(input);
 
-      const category = createElement("span", "habit-time", habit.category);
       input.addEventListener("change", handleHabitChange);
-      card.append(label, category, createHabitActionMenu(habit, { includeArchive: true }));
+      card.append(label, createHabitActionMenu(habit, { includeArchive: true }));
       habitsGrid.append(card);
     });
   }
@@ -287,7 +529,10 @@ function renderArchivedHabits() {
   archivedHabitsList.replaceChildren();
   const archivedHabits = habits.filter((habit) => habit.archivedAt);
   if (archivedHabits.length === 0) {
-    const emptyState = createElement("div", "archived-empty-state", "No archived habits.");
+    const emptyState = createElement("div", "archived-empty-state");
+    emptyState.append(createElement("span", "archive-empty-icon", "▤"));
+    emptyState.append(createElement("strong", "", "No archived rituals."));
+    emptyState.append(createElement("p", "", "Archived habits will appear here."));
     archivedHabitsList.append(emptyState);
     return;
   }
@@ -319,8 +564,13 @@ function updateSummary() {
   const totalHabits = activeHabitInputs.length;
   const completedHabits = activeHabitInputs.filter((input) => input.checked).length;
   const percentage = totalHabits === 0 ? 0 : Math.round((completedHabits / totalHabits) * 100);
-  if (completedHabitsValue) completedHabitsValue.innerHTML = `${completedHabits} <small>/ ${totalHabits}</small>`;
+  if (completedHabitsValue) completedHabitsValue.textContent = `${completedHabits} of ${totalHabits}`;
   if (dailyProgressValue) dailyProgressValue.textContent = `${percentage}%`;
+  if (progressRingValue) {
+    const circumference = 2 * Math.PI * Number(progressRingValue.getAttribute("r"));
+    progressRingValue.style.strokeDasharray = `${circumference}`;
+    progressRingValue.style.strokeDashoffset = `${circumference * (1 - percentage / 100)}`;
+  }
   if (progressBar) progressBar.style.width = `${percentage}%`;
   if (progressTrack) progressTrack.setAttribute("aria-label", `Daily progress: ${percentage} percent`);
   if (habitCount) habitCount.textContent = `${totalHabits} ${totalHabits === 1 ? "habit" : "habits"}`;
@@ -337,6 +587,258 @@ function getPreviousDateKey(dateKey) {
   return getLocalDateKey(date);
 }
 
+function getStatisticsDateKeys(range) {
+  const today = new Date();
+  const todayKey = getLocalDateKey(today);
+  let startDate;
+  let endDate = today;
+
+  if (range === "month") {
+    startDate = new Date(selectedStatisticsMonth.getFullYear(), selectedStatisticsMonth.getMonth(), 1);
+    endDate = new Date(selectedStatisticsMonth.getFullYear(), selectedStatisticsMonth.getMonth() + 1, 0);
+  } else if (range === "last-month") {
+    startDate = new Date(today.getFullYear(), today.getMonth() - 1, 1);
+    endDate = new Date(today.getFullYear(), today.getMonth(), 0);
+  } else if (range === "all-time") {
+    const createdDates = habits.map((habit) => habit.createdAt).filter(isValidDateKey).sort();
+    if (createdDates.length === 0) return [];
+    startDate = dateFromKey(createdDates[0]);
+  } else {
+    const numberOfDays = range === "7" ? 7 : 30;
+    startDate = new Date(today.getFullYear(), today.getMonth(), today.getDate() - numberOfDays + 1);
+  }
+
+  const dateKeys = [];
+  for (const date = new Date(startDate); date <= endDate; date.setDate(date.getDate() + 1)) {
+    const dateKey = getLocalDateKey(date);
+    if (dateKey <= todayKey) dateKeys.push(dateKey);
+  }
+  return dateKeys;
+}
+
+function getStatisticsRangeLabel(range) {
+  if (range === "month") {
+    return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(selectedStatisticsMonth);
+  }
+  return {
+    "7": "Last 7 days",
+    "30": "Last 30 days",
+    "last-month": "Last month",
+    "all-time": "All time"
+  }[range] || "Last 30 days";
+}
+
+function buildStatisticsModel(range) {
+  const dateKeys = getStatisticsDateKeys(range);
+  const records = new Map(dateKeys.map((dateKey) => [dateKey, getStoredCompletionRecord(dateKey)]));
+  const daily = dateKeys.map((dateKey) => {
+    const eligibleHabits = habits.filter((habit) => isHabitWithinLifetime(habit, dateKey));
+    const record = records.get(dateKey);
+    const completed = eligibleHabits.filter((habit) => record[habit.id] === true).length;
+    return {
+      dateKey,
+      eligible: eligibleHabits.length,
+      completed,
+      percentage: eligibleHabits.length === 0 ? null : Math.round((completed / eligibleHabits.length) * 100)
+    };
+  });
+
+  const eligibleDays = daily.reduce((total, day) => total + day.eligible, 0);
+  const completions = daily.reduce((total, day) => total + day.completed, 0);
+  let currentPerfectStreak = 0;
+  let longestPerfectStreak = 0;
+  let runningPerfectStreak = 0;
+  daily.forEach((day) => {
+    if (day.eligible > 0 && day.completed === day.eligible) {
+      runningPerfectStreak += 1;
+      longestPerfectStreak = Math.max(longestPerfectStreak, runningPerfectStreak);
+    } else {
+      runningPerfectStreak = 0;
+    }
+  });
+  currentPerfectStreak = runningPerfectStreak;
+
+  const habitPerformance = habits.map((habit) => {
+    let eligible = 0;
+    let completed = 0;
+    let runningStreak = 0;
+    let longestStreak = 0;
+    dateKeys.forEach((dateKey) => {
+      if (!isHabitWithinLifetime(habit, dateKey)) {
+        runningStreak = 0;
+        return;
+      }
+      eligible += 1;
+      if (records.get(dateKey)[habit.id] === true) {
+        completed += 1;
+        runningStreak += 1;
+        longestStreak = Math.max(longestStreak, runningStreak);
+      } else {
+        runningStreak = 0;
+      }
+    });
+    return {
+      habit,
+      completed,
+      eligible,
+      percentage: eligible === 0 ? 0 : Math.round((completed / eligible) * 100),
+      currentStreak: runningStreak,
+      longestStreak
+    };
+  }).filter((item) => item.eligible > 0).sort((first, second) => {
+    if (second.percentage !== first.percentage) return second.percentage - first.percentage;
+    return first.habit.name.localeCompare(second.habit.name);
+  });
+
+  return { dateKeys, daily, eligibleDays, completions, currentPerfectStreak, longestPerfectStreak, habitPerformance };
+}
+
+function createSvgElement(tag, attributes = {}) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  Object.entries(attributes).forEach(([name, value]) => element.setAttribute(name, value));
+  return element;
+}
+
+function renderStatisticsChart(model) {
+  if (!statsTrendChart) return;
+  statsTrendChart.replaceChildren();
+  const width = 960;
+  const height = 270;
+  const margin = { top: 18, right: 22, bottom: 38, left: 45 };
+  const chartWidth = width - margin.left - margin.right;
+  const chartHeight = height - margin.top - margin.bottom;
+  const eligiblePoints = model.daily.filter((day) => day.percentage !== null);
+
+  [0, 50, 100].forEach((value) => {
+    const y = margin.top + chartHeight - (value / 100) * chartHeight;
+    statsTrendChart.append(createSvgElement("line", { x1: margin.left, y1: y, x2: width - margin.right, y2: y, class: "chart-grid-line" }));
+    const label = createSvgElement("text", { x: margin.left - 10, y: y + 4, class: "chart-axis-label", "text-anchor": "end" });
+    label.textContent = `${value}%`;
+    statsTrendChart.append(label);
+  });
+
+  if (eligiblePoints.length === 0) {
+    const emptyText = createSvgElement("text", { x: width / 2, y: height / 2, class: "chart-empty-text", "text-anchor": "middle" });
+    emptyText.textContent = "No eligible habit-days in this range";
+    statsTrendChart.append(emptyText);
+    return;
+  }
+
+  const xForIndex = (index) => model.daily.length <= 1
+    ? margin.left + chartWidth / 2
+    : margin.left + (index / (model.daily.length - 1)) * chartWidth;
+  const yForPercentage = (percentage) => margin.top + chartHeight - (percentage / 100) * chartHeight;
+  const segments = [];
+  let segment = [];
+  model.daily.forEach((day, index) => {
+    if (day.percentage === null) {
+      if (segment.length > 0) segments.push(segment);
+      segment = [];
+    } else {
+      segment.push({ ...day, index, x: xForIndex(index), y: yForPercentage(day.percentage) });
+    }
+  });
+  if (segment.length > 0) segments.push(segment);
+
+  segments.forEach((points) => {
+    if (points.length > 1) {
+      const baseline = margin.top + chartHeight;
+      statsTrendChart.append(createSvgElement("polygon", {
+        points: `${points[0].x},${baseline} ${points.map((point) => `${point.x},${point.y}`).join(" ")} ${points[points.length - 1].x},${baseline}`,
+        class: "chart-trend-area"
+      }));
+    }
+    statsTrendChart.append(createSvgElement("polyline", {
+      points: points.map((point) => `${point.x},${point.y}`).join(" "),
+      class: "chart-trend-line"
+    }));
+  });
+
+  const labelStep = Math.max(1, Math.ceil(model.daily.length / 6));
+  model.daily.forEach((day, index) => {
+    if (day.percentage === null) return;
+    const x = xForIndex(index);
+    const y = yForPercentage(day.percentage);
+    const point = createSvgElement("circle", { cx: x, cy: y, r: 4, class: "chart-point" });
+    const tooltip = createSvgElement("title");
+    tooltip.textContent = `${day.dateKey}: ${day.percentage}% (${day.completed}/${day.eligible})`;
+    point.append(tooltip);
+    statsTrendChart.append(point);
+    if (index % labelStep === 0 || index === model.daily.length - 1) {
+      const dateLabel = createSvgElement("text", { x, y: height - 12, class: "chart-date-label", "text-anchor": "middle" });
+      dateLabel.textContent = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" }).format(dateFromKey(day.dateKey));
+      statsTrendChart.append(dateLabel);
+    }
+  });
+}
+
+function renderStatisticsHabitList(performance) {
+  if (!statsHabitList) return;
+  statsHabitList.replaceChildren();
+  if (performance.length === 0) {
+    statsHabitList.append(createElement("div", "stats-empty-state", "No habits had eligible days in this range."));
+    return;
+  }
+  performance.forEach((item) => {
+    const row = createElement("article", "stats-habit-row");
+    const heading = createElement("div", "stats-habit-heading");
+    const identity = createElement("div", "stats-habit-identity");
+    identity.append(createElement("span", "stats-habit-icon", item.habit.emoji));
+    identity.append(createElement("strong", "", item.habit.name));
+    heading.append(identity, createElement("strong", "stats-habit-percentage", `${item.percentage}%`));
+    const detail = createElement("div", "stats-habit-detail");
+    detail.append(createElement("span", "", `${item.completed} completed / ${item.eligible} eligible days`));
+    detail.append(createElement("span", "", `Current ${item.currentStreak} days · Longest ${item.longestStreak} days`));
+    const progressTrack = createElement("div", "stats-habit-progress");
+    const progressBar = createElement("span", "stats-habit-progress-bar");
+    progressBar.style.width = `${item.percentage}%`;
+    progressTrack.append(progressBar);
+    row.append(heading, detail, progressTrack);
+    statsHabitList.append(row);
+  });
+}
+
+function renderStatistics() {
+  if (!statisticsView) return;
+  const model = buildStatisticsModel(selectedStatisticsRange);
+  const rangeLabel = getStatisticsRangeLabel(selectedStatisticsRange);
+  if (statsSelectedMonthLabel) {
+    statsSelectedMonthLabel.textContent = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(selectedStatisticsMonth);
+  }
+  if (statsNextMonthButton) {
+    const today = new Date();
+    const isCurrentMonth = selectedStatisticsMonth.getFullYear() === today.getFullYear()
+      && selectedStatisticsMonth.getMonth() === today.getMonth();
+    statsNextMonthButton.disabled = isCurrentMonth;
+  }
+  const rate = model.eligibleDays === 0 ? 0 : Math.round((model.completions / model.eligibleDays) * 100);
+  statsRateValue.textContent = `${rate}%`;
+  statsRateDetail.textContent = model.eligibleDays === 0 ? "No eligible habit-days in this range" : `${model.completions} of ${model.eligibleDays} eligible habit-days`;
+  statsCompletionsValue.textContent = String(model.completions);
+  statsCompletionsDetail.textContent = model.eligibleDays === 0 ? "No eligible habit-days in this range" : `${rangeLabel} completions`;
+  statsCurrentStreakValue.innerHTML = `${model.currentPerfectStreak} <small>days</small>`;
+  statsCurrentStreakDetail.textContent = model.currentPerfectStreak === 0 ? "No current streak in period" : "Consecutive perfect days in period";
+  statsLongestStreakValue.innerHTML = `${model.longestPerfectStreak} <small>days</small>`;
+  statsLongestStreakDetail.textContent = model.longestPerfectStreak === 0 ? "No perfect days in period" : "Best run in selected period";
+  statsTrendDetail.textContent = `${rangeLabel} completion percentage by eligible habit-day.`;
+  statsChartStatus.textContent = model.eligibleDays === 0 ? "No eligible data" : `${model.dateKeys.length} days`;
+  renderStatisticsChart(model);
+  renderStatisticsHabitList(model.habitPerformance);
+  statisticsFilters?.querySelectorAll("[data-range]").forEach((button) => {
+    button.classList.toggle("active", button.dataset.range === selectedStatisticsRange);
+  });
+}
+
+function changeStatisticsMonth(offset) {
+  const today = new Date();
+  const currentMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  const nextMonth = new Date(selectedStatisticsMonth.getFullYear(), selectedStatisticsMonth.getMonth() + offset, 1);
+  if (nextMonth > currentMonth) return;
+  selectedStatisticsMonth = nextMonth;
+  selectedStatisticsRange = "month";
+  renderStatistics();
+}
+
 function isFullyCompleted(dateKey) {
   const activeIds = getActiveHabits().map((habit) => habit.id);
   const completions = readSavedCompletions(dateKey);
@@ -350,7 +852,7 @@ function updateCurrentStreak(todayKey) {
     streak += 1;
     dateKey = getPreviousDateKey(dateKey);
   }
-  if (currentStreakValue) currentStreakValue.innerHTML = `${streak} <small>days</small>`;
+  if (currentStreakValue) currentStreakValue.textContent = `${streak}-${streak === 1 ? "day" : "days"} streak`;
   if (currentStreakDescription) currentStreakDescription.textContent = streak === 0
     ? "Complete all habits to start a streak" : "Keep going to grow your streak";
 }
@@ -359,12 +861,13 @@ function handleHabitChange() {
   saveCompletions(getLocalDateKey());
   updateSummary();
   updateCurrentStreak(getLocalDateKey());
+  renderStatistics();
 }
 
 function setModalVisibility(modal, isVisible) {
   if (!modal) return;
   modal.hidden = !isVisible;
-  const anyModalVisible = [habitModal, archiveModal, archivedHabitsModal, deleteModal]
+  const anyModalVisible = [habitModal, archiveModal, archivedHabitsModal, deleteModal, backupModal]
     .some((currentModal) => currentModal && !currentModal.hidden);
   document.body.classList.toggle("modal-open", anyModalVisible);
 }
@@ -386,14 +889,16 @@ function openHabitModal(habitId = null) {
   editingHabitId = habitId;
   const habit = habits.find((item) => item.id === habitId);
   if (habit) {
-    habitModalTitle.textContent = "Edit Habit";
+    habitModalTitle.textContent = "Edit this ritual.";
+    if (habitModalSubtitle) habitModalSubtitle.textContent = "Keep shaping something worth repeating.";
     habitSubmitButton.textContent = "Save Changes";
     habitNameInput.value = habit.name;
     habitDescriptionInput.value = habit.description;
     habitCategoryInput.value = habit.category;
     selectedEmoji = EMOJI_CHOICES.includes(habit.emoji) ? habit.emoji : EMOJI_CHOICES[0];
   } else {
-    habitModalTitle.textContent = "Add Habit";
+    habitModalTitle.textContent = "A new ritual.";
+    if (habitModalSubtitle) habitModalSubtitle.textContent = "Start something worth repeating.";
     habitSubmitButton.textContent = "Add Habit";
     habitForm.reset();
     selectedEmoji = EMOJI_CHOICES[0];
@@ -434,6 +939,7 @@ function handleHabitSubmit(event) {
   closeHabitModal();
   renderHabits();
   renderMonthlyTracker();
+  renderStatistics();
 }
 
 function openArchiveModal(habitId) {
@@ -459,6 +965,7 @@ function archivePendingHabit() {
   renderHabits();
   renderArchivedHabits();
   renderMonthlyTracker();
+  renderStatistics();
 }
 
 function removeHabitCompletionHistory(habitId) {
@@ -492,6 +999,7 @@ function permanentlyDeleteHabit(habitId) {
   renderHabits();
   renderArchivedHabits();
   renderMonthlyTracker();
+  renderStatistics();
 }
 
 function openDeleteModal(habitId) {
@@ -549,6 +1057,7 @@ function toggleMonthlyCompletion(habitId, dateKey) {
   const record = getStoredCompletionRecord(dateKey);
   setCompletionForDate(habitId, dateKey, record[habitId] !== true);
   renderMonthlyTracker();
+  renderStatistics();
 }
 
 function createMonthlyCell(habit, dateKey, todayKey, record) {
@@ -720,17 +1229,25 @@ function renderMonthlyTracker() {
 }
 
 function showView(viewName) {
-  const showMonthly = viewName === "monthly-tracker";
-  if (dashboardHeader) dashboardHeader.hidden = showMonthly;
-  if (dashboardView) dashboardView.hidden = showMonthly;
+  const normalizedView = {
+    "dashboard-view": "dashboard",
+    "monthly-tracker-view": "monthly-tracker",
+    "statistics-view": "statistics"
+  }[viewName] || viewName;
+  const showMonthly = normalizedView === "monthly-tracker";
+  const showStatistics = normalizedView === "statistics";
+  if (dashboardView) dashboardView.hidden = showMonthly || showStatistics;
   if (monthlyTrackerView) monthlyTrackerView.hidden = !showMonthly;
+  if (statisticsView) statisticsView.hidden = !showStatistics;
   navigationItems.forEach((item) => {
-    const isActive = item.dataset.view === (showMonthly ? "monthly-tracker" : "dashboard");
+    const activeView = showMonthly ? "monthly-tracker" : (showStatistics ? "statistics" : "dashboard");
+    const isActive = item.dataset.view === activeView;
     item.classList.toggle("active", isActive);
     if (isActive) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
   if (showMonthly) renderMonthlyTracker();
+  else if (showStatistics) renderStatistics();
   else renderHabits();
 }
 
@@ -746,12 +1263,19 @@ if (dateElement) {
 }
 
 habits = loadHabits();
+document.querySelectorAll(".modal-close").forEach((button) => button.replaceChildren(createOutlineIcon("close")));
 renderEmojiOptions();
 renderHabits();
 renderArchivedHabits();
 
 addHabitButton?.addEventListener("click", () => openHabitModal());
 manageArchivedButton?.addEventListener("click", openArchivedHabitsModal);
+openBackupButton?.addEventListener("click", openBackupModal);
+exportBackupButton?.addEventListener("click", exportBackup);
+chooseBackupButton?.addEventListener("click", () => backupFileInput?.click());
+backupFileInput?.addEventListener("change", handleBackupFile);
+backupRestoreConfirm?.addEventListener("change", updateRestoreButton);
+restoreBackupButton?.addEventListener("click", restoreBackup);
 habitForm?.addEventListener("submit", handleHabitSubmit);
 confirmArchiveButton?.addEventListener("click", archivePendingHabit);
 confirmDeleteButton?.addEventListener("click", deletePendingHabit);
@@ -759,13 +1283,15 @@ document.querySelectorAll("[data-close-habit-modal]").forEach((button) => button
 document.querySelectorAll("[data-close-archive-modal]").forEach((button) => button.addEventListener("click", closeArchiveModal));
 document.querySelectorAll("[data-close-delete-modal]").forEach((button) => button.addEventListener("click", closeDeleteModal));
 document.querySelectorAll("[data-close-archived-habits-modal]").forEach((button) => button.addEventListener("click", closeArchivedHabitsModal));
+document.querySelectorAll("[data-close-backup-modal]").forEach((button) => button.addEventListener("click", closeBackupModal));
 
-[habitModal, archiveModal, archivedHabitsModal, deleteModal].forEach((modal) => modal?.addEventListener("click", (event) => {
+[habitModal, archiveModal, archivedHabitsModal, deleteModal, backupModal].forEach((modal) => modal?.addEventListener("click", (event) => {
   if (event.target === modal) {
     if (modal === habitModal) closeHabitModal();
     else if (modal === archiveModal) closeArchiveModal();
     else if (modal === archivedHabitsModal) closeArchivedHabitsModal();
-    else closeDeleteModal();
+    else if (modal === deleteModal) closeDeleteModal();
+    else closeBackupModal();
   }
 }));
 
@@ -777,19 +1303,35 @@ todayMonthButton?.addEventListener("click", () => {
   renderMonthlyTracker();
 });
 
+statsPreviousMonthButton?.addEventListener("click", () => changeStatisticsMonth(-1));
+statsNextMonthButton?.addEventListener("click", () => changeStatisticsMonth(1));
+statsThisMonthButton?.addEventListener("click", () => {
+  const today = new Date();
+  selectedStatisticsMonth = new Date(today.getFullYear(), today.getMonth(), 1);
+  selectedStatisticsRange = "month";
+  renderStatistics();
+});
+
+statisticsFilters?.querySelectorAll("[data-range]").forEach((button) => {
+  button.addEventListener("click", () => {
+    selectedStatisticsRange = button.dataset.range;
+    renderStatistics();
+  });
+});
+
 navigationItems.forEach((item) => {
   item.addEventListener("click", (event) => {
     const view = item.dataset.view;
-    if (view === "dashboard" || view === "monthly-tracker") {
+    if (view === "dashboard" || view === "monthly-tracker" || view === "statistics") {
       event.preventDefault();
-      window.location.hash = view === "dashboard" ? "dashboard" : "monthly-tracker";
+      window.location.hash = item.getAttribute("href").slice(1);
       showView(view);
     }
   });
 });
 
 window.addEventListener("hashchange", () => {
-  showView(window.location.hash.slice(1) === "monthly-tracker" ? "monthly-tracker" : "dashboard");
+  showView(window.location.hash.slice(1));
 });
 
 document.addEventListener("click", closeMenus);
@@ -800,7 +1342,26 @@ document.addEventListener("keydown", (event) => {
     if (!archiveModal.hidden) closeArchiveModal();
     if (!archivedHabitsModal.hidden) closeArchivedHabitsModal();
     if (!deleteModal.hidden) closeDeleteModal();
+    if (!backupModal.hidden) closeBackupModal();
+  }
+  if (event.key !== "Tab") return;
+  const visibleModal = [habitModal, archiveModal, archivedHabitsModal, deleteModal, backupModal]
+    .find((modal) => modal && !modal.hidden);
+  if (!visibleModal) return;
+  const focusable = Array.from(visibleModal.querySelectorAll(
+    "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex='-1'])"
+  )).filter((element) => element.offsetParent !== null);
+  if (focusable.length === 0) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
   }
 });
 
-showView(window.location.hash.slice(1) === "monthly-tracker" ? "monthly-tracker" : "dashboard");
+const initialView = window.location.hash.slice(1);
+showView(initialView);
