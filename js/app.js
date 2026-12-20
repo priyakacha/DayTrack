@@ -20,7 +20,14 @@ const habitSubmitButton = document.querySelector("#habit-submit-button");
 const habitNameInput = document.querySelector("#habit-name");
 const habitDescriptionInput = document.querySelector("#habit-description");
 const habitCategoryInput = document.querySelector("#habit-category");
+const categoryButton = document.querySelector("#habit-category-button");
+const categoryValue = document.querySelector("#habit-category-value");
+const categoryOptions = document.querySelector("#habit-category-options");
 const emojiOptions = document.querySelector("#emoji-options");
+const customEmojiInput = document.querySelector("#custom-emoji-input");
+const useCustomEmojiButton = document.querySelector("#use-custom-emoji");
+const selectedEmojiPreview = document.querySelector("#selected-emoji-preview");
+const customEmojiError = document.querySelector("#custom-emoji-error");
 const archiveModal = document.querySelector("#archive-modal");
 const archiveModalCopy = document.querySelector("#archive-modal-copy");
 const confirmArchiveButton = document.querySelector("#confirm-archive-button");
@@ -49,16 +56,15 @@ const monthlyTableHead = document.querySelector("#monthly-table-head");
 const monthlyTableBody = document.querySelector("#monthly-table-body");
 const selectedMonthLabel = document.querySelector("#selected-month-label");
 const monthlyRateValue = document.querySelector("#monthly-rate-value");
-const monthlyRateDetail = document.querySelector("#monthly-rate-detail");
 const perfectDaysValue = document.querySelector("#perfect-days-value");
 const monthlyCompletionsValue = document.querySelector("#monthly-completions-value");
-const monthlyCompletionsDetail = document.querySelector("#monthly-completions-detail");
 const consistencyCalendar = document.querySelector("#consistency-calendar");
 const statisticsView = document.querySelector("#statistics-view");
 const statisticsFilters = document.querySelector("#statistics-filters");
 const statsPreviousMonthButton = document.querySelector("#stats-previous-month-button");
 const statsNextMonthButton = document.querySelector("#stats-next-month-button");
 const statsThisMonthButton = document.querySelector("#stats-this-month-button");
+const statisticsMonthNavigation = document.querySelector("#statistics-month-navigation");
 const statsSelectedMonthLabel = document.querySelector("#stats-selected-month-label");
 const statsRateValue = document.querySelector("#stats-rate-value");
 const statsRateDetail = document.querySelector("#stats-rate-detail");
@@ -71,6 +77,7 @@ const statsLongestStreakDetail = document.querySelector("#stats-longest-streak-d
 const statsTrendDetail = document.querySelector("#stats-trend-detail");
 const statsChartStatus = document.querySelector("#stats-chart-status");
 const statsTrendChart = document.querySelector("#stats-trend-chart");
+const statsChartTooltip = document.querySelector("#stats-chart-tooltip");
 const statsHabitList = document.querySelector("#stats-habit-list");
 const previousMonthButton = document.querySelector("#previous-month-button");
 const nextMonthButton = document.querySelector("#next-month-button");
@@ -93,6 +100,7 @@ let habits = [];
 let activeHabitInputs = [];
 let editingHabitId = null;
 let selectedEmoji = EMOJI_CHOICES[0];
+let activeCategoryIndex = 0;
 let pendingArchiveId = null;
 let pendingDeleteId = null;
 let selectedMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -498,25 +506,39 @@ function renderHabits() {
     activeHabits.forEach((habit) => {
       const card = createElement("article", "habit-card");
       card.dataset.habitId = habit.id;
-      const label = createElement("label", "habit-check");
+      const label = createElement("label", "habit-check habit-card-status");
       const input = createElement("input");
       input.id = `habit-${habit.id}`;
       input.type = "checkbox";
       input.dataset.habitId = habit.id;
+      input.setAttribute("aria-label", `Complete ${habit.name}`);
       input.checked = savedCompletions[habit.id] === true;
       const checkbox = createElement("span", "custom-checkbox");
       checkbox.setAttribute("aria-hidden", "true");
       const icon = createElement("span", "habit-emoji", habit.emoji);
       icon.setAttribute("aria-hidden", "true");
-      const copy = createElement("span", "habit-copy");
-      copy.append(createElement("strong", "", habit.name));
-      const secondaryText = habit.description ? `${habit.category} · ${habit.description}` : habit.category;
-      copy.append(createElement("small", "", secondaryText));
-      label.append(input, checkbox, icon, copy);
+      const copy = createElement("div", "habit-copy");
+      const name = createElement("strong", "", habit.name);
+      name.title = habit.name;
+      copy.append(name, createElement("small", "habit-category", habit.category));
+      if (habit.description) {
+        const description = createElement("small", "habit-description", habit.description);
+        description.title = habit.description;
+        copy.append(description);
+      }
+      const status = createElement("span", "habit-status-label", input.checked ? "Completed" : "Pending");
+      label.append(input, checkbox, status);
+      const top = createElement("div", "habit-card-top");
+      top.append(icon, createHabitActionMenu(habit, { includeArchive: true }));
+      card.classList.toggle("is-complete", input.checked);
       activeHabitInputs.push(input);
 
-      input.addEventListener("change", handleHabitChange);
-      card.append(label, createHabitActionMenu(habit, { includeArchive: true }));
+      input.addEventListener("change", () => {
+        status.textContent = input.checked ? "Completed" : "Pending";
+        card.classList.toggle("is-complete", input.checked);
+        handleHabitChange();
+      });
+      card.append(top, copy, label);
       habitsGrid.append(card);
     });
   }
@@ -702,8 +724,9 @@ function createSvgElement(tag, attributes = {}) {
 function renderStatisticsChart(model) {
   if (!statsTrendChart) return;
   statsTrendChart.replaceChildren();
+  if (statsChartTooltip) statsChartTooltip.hidden = true;
   const width = 960;
-  const height = 270;
+  const height = 300;
   const margin = { top: 18, right: 22, bottom: 38, left: 45 };
   const chartWidth = width - margin.left - margin.right;
   const chartHeight = height - margin.top - margin.bottom;
@@ -759,10 +782,25 @@ function renderStatisticsChart(model) {
     if (day.percentage === null) return;
     const x = xForIndex(index);
     const y = yForPercentage(day.percentage);
-    const point = createSvgElement("circle", { cx: x, cy: y, r: 4, class: "chart-point" });
-    const tooltip = createSvgElement("title");
-    tooltip.textContent = `${day.dateKey}: ${day.percentage}% (${day.completed}/${day.eligible})`;
-    point.append(tooltip);
+    const point = createSvgElement("circle", { cx: x, cy: y, r: 4, class: "chart-point", tabindex: 0 });
+    const tooltipText = `${day.dateKey}: ${day.percentage}% (${day.completed} completed of ${day.eligible} eligible)`;
+    point.setAttribute("aria-label", tooltipText);
+    const showTooltip = (event) => {
+      if (!statsChartTooltip) return;
+      const wrap = statsTrendChart.closest(".stats-trend-section");
+      const wrapRect = wrap.getBoundingClientRect();
+      const pointRect = point.getBoundingClientRect();
+      const clientX = event.clientX ?? pointRect.left + pointRect.width / 2;
+      statsChartTooltip.textContent = tooltipText;
+      statsChartTooltip.hidden = false;
+      statsChartTooltip.style.left = `${Math.max(70, Math.min(clientX - wrapRect.left, wrapRect.width - 70))}px`;
+      statsChartTooltip.style.top = `${Math.max(8, pointRect.top - wrapRect.top - 12)}px`;
+    };
+    point.addEventListener("pointerenter", showTooltip);
+    point.addEventListener("pointermove", showTooltip);
+    point.addEventListener("pointerleave", () => { if (statsChartTooltip) statsChartTooltip.hidden = true; });
+    point.addEventListener("focus", showTooltip);
+    point.addEventListener("blur", () => { if (statsChartTooltip) statsChartTooltip.hidden = true; });
     statsTrendChart.append(point);
     if (index % labelStep === 0 || index === model.daily.length - 1) {
       const dateLabel = createSvgElement("text", { x, y: height - 12, class: "chart-date-label", "text-anchor": "middle" });
@@ -787,8 +825,8 @@ function renderStatisticsHabitList(performance) {
     identity.append(createElement("strong", "", item.habit.name));
     heading.append(identity, createElement("strong", "stats-habit-percentage", `${item.percentage}%`));
     const detail = createElement("div", "stats-habit-detail");
-    detail.append(createElement("span", "", `${item.completed} completed / ${item.eligible} eligible days`));
-    detail.append(createElement("span", "", `Current ${item.currentStreak} days · Longest ${item.longestStreak} days`));
+    detail.append(createElement("span", "", `${item.completed} completed ${item.completed === 1 ? "day" : "days"} · ${item.eligible} eligible ${item.eligible === 1 ? "day" : "days"}`));
+    detail.append(createElement("span", "", `Current ${item.currentStreak} ${item.currentStreak === 1 ? "day" : "days"} · Longest ${item.longestStreak} ${item.longestStreak === 1 ? "day" : "days"}`));
     const progressTrack = createElement("div", "stats-habit-progress");
     const progressBar = createElement("span", "stats-habit-progress-bar");
     progressBar.style.width = `${item.percentage}%`;
@@ -800,6 +838,7 @@ function renderStatisticsHabitList(performance) {
 
 function renderStatistics() {
   if (!statisticsView) return;
+  if (statisticsMonthNavigation) statisticsMonthNavigation.hidden = selectedStatisticsRange !== "month";
   const model = buildStatisticsModel(selectedStatisticsRange);
   const rangeLabel = getStatisticsRangeLabel(selectedStatisticsRange);
   if (statsSelectedMonthLabel) {
@@ -816,9 +855,9 @@ function renderStatistics() {
   statsRateDetail.textContent = model.eligibleDays === 0 ? "No eligible habit-days in this range" : `${model.completions} of ${model.eligibleDays} eligible habit-days`;
   statsCompletionsValue.textContent = String(model.completions);
   statsCompletionsDetail.textContent = model.eligibleDays === 0 ? "No eligible habit-days in this range" : `${rangeLabel} completions`;
-  statsCurrentStreakValue.innerHTML = `${model.currentPerfectStreak} <small>days</small>`;
+  statsCurrentStreakValue.innerHTML = `${model.currentPerfectStreak} <small>${model.currentPerfectStreak === 1 ? "day" : "days"}</small>`;
   statsCurrentStreakDetail.textContent = model.currentPerfectStreak === 0 ? "No current streak in period" : "Consecutive perfect days in period";
-  statsLongestStreakValue.innerHTML = `${model.longestPerfectStreak} <small>days</small>`;
+  statsLongestStreakValue.innerHTML = `${model.longestPerfectStreak} <small>${model.longestPerfectStreak === 1 ? "day" : "days"}</small>`;
   statsLongestStreakDetail.textContent = model.longestPerfectStreak === 0 ? "No perfect days in period" : "Best run in selected period";
   statsTrendDetail.textContent = `${rangeLabel} completion percentage by eligible habit-day.`;
   statsChartStatus.textContent = model.eligibleDays === 0 ? "No eligible data" : `${model.dateKeys.length} days`;
@@ -872,6 +911,73 @@ function setModalVisibility(modal, isVisible) {
   document.body.classList.toggle("modal-open", anyModalVisible);
 }
 
+function closeCategoryDropdown() {
+  if (!categoryOptions || !categoryButton) return;
+  categoryOptions.hidden = true;
+  categoryButton.setAttribute("aria-expanded", "false");
+  categoryButton.removeAttribute("aria-activedescendant");
+}
+
+function highlightCategory(index) {
+  const options = Array.from(categoryOptions.querySelectorAll("[role='option']"));
+  if (options.length === 0) return;
+  activeCategoryIndex = (index + options.length) % options.length;
+  options.forEach((option, optionIndex) => option.classList.toggle("category-option-active", optionIndex === activeCategoryIndex));
+  categoryButton.setAttribute("aria-activedescendant", options[activeCategoryIndex].id);
+  options[activeCategoryIndex].scrollIntoView({ block: "nearest" });
+}
+
+function selectCategory(value) {
+  habitCategoryInput.value = value;
+  categoryValue.textContent = value;
+  categoryOptions.querySelectorAll("[role='option']").forEach((option) => {
+    option.setAttribute("aria-selected", String(option.dataset.value === value));
+  });
+  closeCategoryDropdown();
+  categoryButton.focus();
+}
+
+function openCategoryDropdown() {
+  categoryOptions.replaceChildren();
+  Array.from(habitCategoryInput.options).forEach((sourceOption, index) => {
+    const option = createElement("div", "category-option", sourceOption.textContent);
+    option.id = `habit-category-option-${index}`;
+    option.dataset.value = sourceOption.value;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", String(sourceOption.value === habitCategoryInput.value));
+    option.addEventListener("click", () => selectCategory(sourceOption.value));
+    option.addEventListener("pointermove", () => highlightCategory(index));
+    categoryOptions.append(option);
+  });
+  categoryOptions.hidden = false;
+  categoryButton.setAttribute("aria-expanded", "true");
+  highlightCategory(Math.max(0, Array.from(habitCategoryInput.options).findIndex((option) => option.value === habitCategoryInput.value)));
+}
+
+function isSingleEmoji(value) {
+  const graphemes = Array.from(new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(value));
+  return graphemes.length === 1 && (
+    /\p{Extended_Pictographic}/u.test(value) ||
+    /^\p{Regional_Indicator}{2}$/u.test(value) ||
+    /^[0-9#*]\uFE0F?\u20E3$/u.test(value)
+  );
+}
+
+function useCustomEmoji() {
+  const emoji = customEmojiInput.value.trim();
+  if (!isSingleEmoji(emoji)) {
+    customEmojiError.textContent = "Enter one emoji, such as 🌻, 👍🏽, or 👩‍💻.";
+    customEmojiError.hidden = false;
+    customEmojiInput.setAttribute("aria-invalid", "true");
+    customEmojiInput.focus();
+    return;
+  }
+  customEmojiError.hidden = true;
+  customEmojiInput.removeAttribute("aria-invalid");
+  selectedEmoji = emoji;
+  renderEmojiOptions();
+}
+
 function renderEmojiOptions() {
   if (!emojiOptions) return;
   emojiOptions.replaceChildren();
@@ -880,9 +986,16 @@ function renderEmojiOptions() {
     button.type = "button";
     button.setAttribute("aria-label", `Choose ${emoji}`);
     button.setAttribute("aria-pressed", String(emoji === selectedEmoji));
-    button.addEventListener("click", () => { selectedEmoji = emoji; renderEmojiOptions(); });
+    button.addEventListener("click", () => {
+      selectedEmoji = emoji;
+      customEmojiError.hidden = true;
+      customEmojiInput.removeAttribute("aria-invalid");
+      renderEmojiOptions();
+    });
     emojiOptions.append(button);
   });
+  selectedEmojiPreview.textContent = selectedEmoji;
+  selectedEmojiPreview.setAttribute("aria-label", `Selected emoji: ${selectedEmoji}`);
 }
 
 function openHabitModal(habitId = null) {
@@ -894,21 +1007,31 @@ function openHabitModal(habitId = null) {
     habitSubmitButton.textContent = "Save Changes";
     habitNameInput.value = habit.name;
     habitDescriptionInput.value = habit.description;
+    if (!Array.from(habitCategoryInput.options).some((option) => option.value === habit.category)) {
+      habitCategoryInput.add(new Option(habit.category, habit.category));
+    }
     habitCategoryInput.value = habit.category;
-    selectedEmoji = EMOJI_CHOICES.includes(habit.emoji) ? habit.emoji : EMOJI_CHOICES[0];
+    selectedEmoji = habit.emoji;
+    customEmojiInput.value = EMOJI_CHOICES.includes(habit.emoji) ? "" : habit.emoji;
   } else {
     habitModalTitle.textContent = "A new ritual.";
     if (habitModalSubtitle) habitModalSubtitle.textContent = "Start something worth repeating.";
     habitSubmitButton.textContent = "Add Habit";
     habitForm.reset();
     selectedEmoji = EMOJI_CHOICES[0];
+    customEmojiInput.value = "";
   }
+  categoryValue.textContent = habitCategoryInput.value;
+  closeCategoryDropdown();
+  customEmojiError.hidden = true;
+  customEmojiInput.removeAttribute("aria-invalid");
   renderEmojiOptions();
   setModalVisibility(habitModal, true);
   window.setTimeout(() => habitNameInput.focus(), 0);
 }
 
 function closeHabitModal() {
+  closeCategoryDropdown();
   setModalVisibility(habitModal, false);
   editingHabitId = null;
 }
@@ -1057,6 +1180,7 @@ function toggleMonthlyCompletion(habitId, dateKey) {
   const record = getStoredCompletionRecord(dateKey);
   setCompletionForDate(habitId, dateKey, record[habitId] !== true);
   renderMonthlyTracker();
+  if (dateKey === todayKey) renderHabits();
   renderStatistics();
 }
 
@@ -1123,7 +1247,8 @@ function renderConsistencyCalendar(year, monthIndex, daysInMonth, todayKey, mont
     const record = getStoredCompletionRecord(dateKey);
     const completed = eligibleHabits.filter((habit) => record[habit.id] === true).length;
     const hasEligibleHabits = eligibleHabits.length > 0 && !isFuture;
-    const percentage = hasEligibleHabits ? Math.round((completed / eligibleHabits.length) * 100) : null;
+    const completionRatio = hasEligibleHabits ? completed / eligibleHabits.length : null;
+    const percentage = completionRatio === null ? null : Math.round(completionRatio * 100);
     const cell = createElement("div", "calendar-cell");
     const dateText = createElement("span", "calendar-date", String(day));
     const percentText = createElement("span", "calendar-percent", percentage === null ? "—" : `${percentage}%`);
@@ -1133,8 +1258,11 @@ function renderConsistencyCalendar(year, monthIndex, daysInMonth, todayKey, mont
 
     if (isFuture) cell.classList.add("calendar-future");
     else if (!hasEligibleHabits) cell.classList.add("calendar-no-habits");
-    else if (percentage === 100) cell.classList.add("calendar-complete");
-    else if (percentage > 0) cell.classList.add("calendar-partial");
+    else if (completionRatio === 1) cell.classList.add("calendar-complete");
+    else if (completionRatio > 0) {
+      cell.classList.add("calendar-partial");
+      cell.classList.add(completionRatio >= .75 ? "calendar-high" : completionRatio >= .5 ? "calendar-medium" : "calendar-low");
+    }
     else if (!isToday) cell.classList.add("calendar-missed");
     else cell.classList.add("calendar-neutral");
     if (isToday) cell.classList.add("calendar-today");
@@ -1188,8 +1316,12 @@ function renderMonthlyTracker() {
     const row = createElement("tr");
     const nameCell = createElement("td", "habit-name-cell");
     const identity = createElement("div", "monthly-habit-identity");
-    identity.append(createElement("strong", "", `${habit.emoji} ${habit.name}`));
-    identity.append(createElement("small", "", habit.category));
+    const habitIcon = createElement("span", "monthly-habit-icon", habit.emoji);
+    habitIcon.setAttribute("aria-hidden", "true");
+    const habitDetails = createElement("span", "monthly-habit-details");
+    habitDetails.append(createElement("strong", "", habit.name));
+    habitDetails.append(createElement("small", "", habit.category));
+    identity.append(habitIcon, habitDetails);
     nameCell.append(identity);
     row.append(nameCell);
 
@@ -1205,7 +1337,7 @@ function renderMonthlyTracker() {
       }
       row.append(createMonthlyCell(habit, dateKey, todayKey, record));
     }
-    const totalCell = createElement("td", "total-cell", `${completed} / ${eligibleElapsed}`);
+    const totalCell = createElement("td", "total-cell", String(completed));
     totalCell.title = `${completed} completed out of ${eligibleElapsed} eligible elapsed days`;
     row.append(totalCell);
     monthlyTableBody.append(row);
@@ -1221,10 +1353,8 @@ function renderMonthlyTracker() {
 
   const monthlyRate = totalEligible === 0 ? 0 : Math.round((totalCompleted / totalEligible) * 100);
   monthlyRateValue.textContent = `${monthlyRate}%`;
-  monthlyRateDetail.textContent = totalEligible === 0 ? "No eligible elapsed habit days" : `${totalCompleted} of ${totalEligible} habit-days completed`;
-  perfectDaysValue.innerHTML = `${perfectDays} <small>days</small>`;
+  perfectDaysValue.textContent = `${perfectDays} ${perfectDays === 1 ? "day" : "days"}`;
   monthlyCompletionsValue.textContent = String(totalCompleted);
-  monthlyCompletionsDetail.textContent = totalCompleted === 1 ? "Completed habit day" : "Completed habit days";
   renderConsistencyCalendar(year, monthIndex, daysInMonth, todayKey, monthHabits);
 }
 
@@ -1269,6 +1399,34 @@ renderHabits();
 renderArchivedHabits();
 
 addHabitButton?.addEventListener("click", () => openHabitModal());
+categoryButton?.addEventListener("click", () => {
+  if (categoryOptions.hidden) openCategoryDropdown();
+  else closeCategoryDropdown();
+});
+categoryButton?.addEventListener("keydown", (event) => {
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    if (categoryOptions.hidden) openCategoryDropdown();
+    else highlightCategory(activeCategoryIndex + (event.key === "ArrowDown" ? 1 : -1));
+  } else if (!categoryOptions.hidden && (event.key === "Home" || event.key === "End")) {
+    event.preventDefault();
+    highlightCategory(event.key === "Home" ? 0 : habitCategoryInput.options.length - 1);
+  } else if (!categoryOptions.hidden && (event.key === "Enter" || event.key === " ")) {
+    event.preventDefault();
+    selectCategory(habitCategoryInput.options[activeCategoryIndex].value);
+  } else if (event.key === "Tab") closeCategoryDropdown();
+});
+useCustomEmojiButton?.addEventListener("click", useCustomEmoji);
+customEmojiInput?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") {
+    event.preventDefault();
+    useCustomEmoji();
+  }
+});
+customEmojiInput?.addEventListener("input", () => {
+  customEmojiError.hidden = true;
+  customEmojiInput.removeAttribute("aria-invalid");
+});
 manageArchivedButton?.addEventListener("click", openArchivedHabitsModal);
 openBackupButton?.addEventListener("click", openBackupModal);
 exportBackupButton?.addEventListener("click", exportBackup);
@@ -1334,9 +1492,18 @@ window.addEventListener("hashchange", () => {
   showView(window.location.hash.slice(1));
 });
 
-document.addEventListener("click", closeMenus);
+document.addEventListener("click", (event) => {
+  closeMenus();
+  if (!event.target.closest(".category-combobox")) closeCategoryDropdown();
+});
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
+    if (categoryOptions && !categoryOptions.hidden) {
+      closeCategoryDropdown();
+      categoryButton.focus();
+      event.preventDefault();
+      return;
+    }
     closeMenus();
     if (!habitModal.hidden) closeHabitModal();
     if (!archiveModal.hidden) closeArchiveModal();

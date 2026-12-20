@@ -82,36 +82,39 @@
         <section id="monthly-tracker-view" class="app-view monthly-tracker-view" hidden aria-labelledby="monthly-tracker-heading">
           <div class="tracker-header">
             <div>
-              <p class="eyebrow">Monthly tracker</p>
+              <p class="eyebrow monthly-eyebrow">MONTHLY TRACKER</p>
               <h1 id="monthly-tracker-heading">A month of progress.</h1>
               <p class="current-date">Your consistency, day by day.</p>
             </div>
-            <div class="month-controls" aria-label="Month navigation">
+          </div>
+          <div class="tracker-navigation" aria-label="Month navigation">
+            <div class="month-controls">
               <button class="month-nav-button" type="button" id="previous-month-button" aria-label="Previous month">‹</button>
               <strong id="selected-month-label">Loading month...</strong>
               <button class="month-nav-button" type="button" id="next-month-button" aria-label="Next month">›</button>
-              <button class="today-button" type="button" id="today-month-button">Today</button>
             </div>
+            <button class="today-button" type="button" id="today-month-button">This Month</button>
           </div>
 
           <section class="summary-grid monthly-summary-grid" aria-label="Monthly summary">
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Monthly Completion</span><span class="summary-icon purple-icon" aria-hidden="true">✓</span></div>
+              <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12V6M12 12l4 3"/></svg></span>
               <strong class="summary-value" id="monthly-rate-value"></strong>
-              <p id="monthly-rate-detail"></p>
+              <p>Completion rate</p>
             </article>
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Perfect Days</span><span class="summary-icon blue-icon" aria-hidden="true">✦</span></div>
+              <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.8 6.4L22 9l-5.5 4.7L18 21l-6-3.8L6 21l1.5-7.3L2 9l7.2-.6z"/></svg></span>
               <strong class="summary-value" id="perfect-days-value"></strong>
-              <p>All eligible habits completed</p>
+              <p>Perfect days</p>
             </article>
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Habit Completions</span><span class="summary-icon orange-icon" aria-hidden="true">↗</span></div>
+              <span class="summary-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/></svg></span>
               <strong class="summary-value" id="monthly-completions-value"></strong>
-              <p id="monthly-completions-detail"></p>
+              <p>Total completions</p>
             </article>
           </section>
 
+          <h2 class="monthly-section-title">Habit overview</h2>
           <div class="tracker-table-shell">
             <table class="monthly-table" id="monthly-table">
               <caption class="sr-only">Habit completion tracker for the selected month</caption>
@@ -130,86 +133,86 @@
             </div>
           </div>
 
+          <h2 id="consistency-heading" class="monthly-section-title">Consistency calendar</h2>
           <section class="consistency-section" aria-labelledby="consistency-heading">
-            <div class="consistency-heading">
-              <div>
-                <h2 id="consistency-heading">Monthly Consistency</h2>
-                <p>Daily completion across habits eligible on each date.</p>
-              </div>
-              <div class="calendar-legend" aria-label="Consistency calendar legend">
+            <div class="consistency-calendar" id="consistency-calendar" role="grid" aria-label="Monthly consistency calendar"></div>
+            <div class="calendar-legend" aria-label="Consistency calendar legend">
                 <span><i class="calendar-swatch calendar-complete" aria-hidden="true"></i>100%</span>
-                <span><i class="calendar-swatch calendar-partial" aria-hidden="true"></i>Partial</span>
+                <span><i class="calendar-swatch calendar-high" aria-hidden="true"></i>75–99%</span>
+                <span><i class="calendar-swatch calendar-medium" aria-hidden="true"></i>50–74%</span>
+                <span><i class="calendar-swatch calendar-low" aria-hidden="true"></i>1–49%</span>
                 <span><i class="calendar-swatch calendar-missed" aria-hidden="true"></i>0% past</span>
                 <span><i class="calendar-swatch calendar-neutral" aria-hidden="true"></i>Future / none</span>
-              </div>
             </div>
-            <div class="consistency-calendar" id="consistency-calendar" role="grid" aria-label="Monthly consistency calendar"></div>
           </section>
         </section>
 
         <section id="statistics-view" class="app-view statistics-view" hidden aria-labelledby="statistics-heading">
           <header class="statistics-header">
             <div>
-              <p class="eyebrow">Statistics</p>
+              <p class="eyebrow statistics-eyebrow">STATISTICS</p>
               <h1 id="statistics-heading">Growth in numbers.</h1>
               <p class="current-date">Every small effort adds up.</p>
             </div>
-            <div class="statistics-controls">
-              <div class="month-controls statistics-month-controls" aria-label="Statistics month navigation">
+          </header>
+          <div class="statistics-controls">
+            <div class="statistics-filter-group" id="statistics-filters" role="group" aria-label="Statistics date range">
+              <button class="statistics-filter active" type="button" data-range="month">Monthly</button>
+              <button class="statistics-filter" type="button" data-range="7">Last 7 days</button>
+              <button class="statistics-filter" type="button" data-range="30">Last 30 days</button>
+              <button class="statistics-filter" type="button" data-range="all-time">All time</button>
+            </div>
+            <div class="statistics-month-navigation" id="statistics-month-navigation" aria-label="Statistics month navigation">
+              <div class="month-controls statistics-month-controls">
                 <button class="month-nav-button" type="button" id="stats-previous-month-button" aria-label="Previous statistics month">‹</button>
                 <strong id="stats-selected-month-label">Loading month...</strong>
                 <button class="month-nav-button" type="button" id="stats-next-month-button" aria-label="Next statistics month">›</button>
-                <button class="today-button" type="button" id="stats-this-month-button">This Month</button>
               </div>
-              <div class="statistics-filter-group" id="statistics-filters" role="group" aria-label="Statistics date range">
-                <button class="statistics-filter active" type="button" data-range="month">Monthly</button>
-              <button class="statistics-filter" type="button" data-range="7">Last 7 days</button>
-                <button class="statistics-filter" type="button" data-range="30">Last 30 days</button>
-                <button class="statistics-filter" type="button" data-range="all-time">All time</button>
-              </div>
+              <button class="today-button" type="button" id="stats-this-month-button">This Month</button>
             </div>
-          </header>
+          </div>
 
           <section class="summary-grid statistics-summary-grid" aria-label="Statistics summary">
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Overall Completion</span><span class="summary-icon purple-icon" aria-hidden="true">✓</span></div>
+              <span class="summary-icon completion-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 12V6M12 12l4 3"/></svg></span>
               <strong class="summary-value" id="stats-rate-value"></strong>
-              <p id="stats-rate-detail"></p>
+              <p>Completion rate</p><small id="stats-rate-detail"></small>
             </article>
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Habit Completions</span><span class="summary-icon blue-icon" aria-hidden="true">↗</span></div>
+              <span class="summary-icon completion-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="M7 12l3 3 7-7"/></svg></span>
               <strong class="summary-value" id="stats-completions-value"></strong>
-              <p id="stats-completions-detail"></p>
+              <p>Total completions</p><small id="stats-completions-detail"></small>
             </article>
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Current Perfect Streak</span><span class="summary-icon orange-icon" aria-hidden="true">♨</span></div>
+              <span class="summary-icon streak-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 22c4 0 7-3 7-7 0-3-2-5-3-7-1 3-2 3-2 4 0-3-1-6-4-9 0 4-1 6-3 9-2 2-2 4-2 5 0 3 3 5 7 5z"/></svg></span>
               <strong class="summary-value" id="stats-current-streak-value"></strong>
-              <p id="stats-current-streak-detail"></p>
+              <p>Current streak</p><small id="stats-current-streak-detail"></small>
             </article>
             <article class="summary-card">
-              <div class="summary-card-heading"><span>Longest Perfect Streak</span><span class="summary-icon purple-icon" aria-hidden="true">✦</span></div>
+              <span class="summary-icon streak-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l2.8 6.4L22 9l-5.5 4.7L18 21l-6-3.8L6 21l1.5-7.3L2 9l7.2-.6z"/></svg></span>
               <strong class="summary-value" id="stats-longest-streak-value"></strong>
-              <p id="stats-longest-streak-detail"></p>
+              <p>Longest streak</p><small id="stats-longest-streak-detail"></small>
             </article>
           </section>
 
+          <h2 id="stats-trend-heading" class="statistics-section-title">Daily completion trend</h2>
           <section class="analytics-card stats-trend-section" aria-labelledby="stats-trend-heading">
             <div class="analytics-heading">
               <div>
-                <h2 id="stats-trend-heading">Daily Completion Trend</h2>
                 <p id="stats-trend-detail">Completion percentage by eligible habit-day.</p>
               </div>
               <span class="chart-no-data" id="stats-chart-status"></span>
             </div>
             <div class="stats-chart-wrap">
-              <svg id="stats-trend-chart" class="stats-trend-chart" viewBox="0 0 960 270" role="img" aria-label="Daily completion trend chart"></svg>
+              <svg id="stats-trend-chart" class="stats-trend-chart" viewBox="0 0 960 300" role="img" aria-label="Daily completion trend chart"></svg>
             </div>
+            <div class="stats-chart-tooltip" id="stats-chart-tooltip" role="tooltip" hidden></div>
           </section>
 
+          <h2 id="stats-habits-heading" class="statistics-section-title">Habit performance</h2>
           <section class="analytics-card stats-habits-section" aria-labelledby="stats-habits-heading">
             <div class="analytics-heading">
               <div>
-                <h2 id="stats-habits-heading">Habit Performance</h2>
                 <p>Sorted by completion percentage for the selected range.</p>
               </div>
             </div>
@@ -238,9 +241,9 @@
             <span>Description <small>Optional</small></span>
             <textarea id="habit-description" name="description" maxlength="160" rows="3" placeholder="What would you like to achieve?"></textarea>
           </label>
-          <label class="form-field">
-            <span>Category</span>
-            <select id="habit-category" name="category">
+          <div class="form-field category-field">
+            <span id="habit-category-label">Category</span>
+            <select id="habit-category" name="category" hidden aria-hidden="true" tabindex="-1">
               <option>Morning</option>
               <option>Afternoon</option>
               <option>Evening</option>
@@ -250,10 +253,19 @@
               <option>Productivity</option>
               <option>Personal</option>
             </select>
-          </label>
+            <div class="category-combobox">
+              <button id="habit-category-button" class="category-button" type="button" role="combobox" aria-labelledby="habit-category-label habit-category-value" aria-haspopup="listbox" aria-controls="habit-category-options" aria-expanded="false"><span id="habit-category-value">Morning</span><span aria-hidden="true">⌄</span></button>
+              <div id="habit-category-options" class="category-options" role="listbox" aria-labelledby="habit-category-label" hidden></div>
+            </div>
+          </div>
           <fieldset class="form-field emoji-field">
             <legend>Emoji icon</legend>
             <div class="emoji-options" id="emoji-options"></div>
+            <div class="custom-emoji-controls">
+              <label for="custom-emoji-input">Use your own emoji</label>
+              <div class="custom-emoji-row"><input id="custom-emoji-input" type="text" autocomplete="off" placeholder="Type or paste one emoji" aria-describedby="custom-emoji-error" /><button id="use-custom-emoji" class="secondary-button" type="button">Use Emoji</button><span id="selected-emoji-preview" class="selected-emoji-preview" role="img" aria-live="polite" aria-label="Selected emoji">🌱</span></div>
+              <p id="custom-emoji-error" class="custom-emoji-error" role="alert" hidden></p>
+            </div>
           </fieldset>
           <div class="modal-actions">
             <button class="secondary-button" type="button" data-close-habit-modal>Cancel</button>
