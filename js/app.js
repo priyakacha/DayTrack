@@ -5,6 +5,7 @@ const dailyQuoteElement = document.querySelector("#daily-quote");
 const addHabitButton = document.querySelector("#add-habit-button");
 const manageArchivedButton = document.querySelector("#manage-archived-button");
 const habitsGrid = document.querySelector("#habits-grid");
+const habitVisibilityFilters = document.querySelector("#habit-visibility-filters");
 const completedHabitsValue = document.querySelector("#completed-habits-value");
 const dailyProgressValue = document.querySelector("#daily-progress-value");
 const progressTrack = document.querySelector("#daily-progress-track");
@@ -110,6 +111,7 @@ const LEGACY_HABITS = [
 
 let habits = [];
 let activeHabitInputs = [];
+let selectedHabitFilter = "today";
 let editingHabitId = null;
 let selectedEmoji = EMOJI_CHOICES[0];
 let selectedCustomDays = new Set();
@@ -593,16 +595,20 @@ function renderHabits() {
   habitsGrid.replaceChildren();
   activeHabitInputs = [];
   const todayKey = getLocalDateKey();
-  const activeHabits = getActiveHabits().filter((habit) => isHabitScheduledOnDate(habit, todayKey));
+  const allActiveHabits = getActiveHabits();
+  const activeHabits = selectedHabitFilter === "all"
+    ? allActiveHabits
+    : allActiveHabits.filter((habit) => isHabitScheduledOnDate(habit, todayKey));
 
   if (activeHabits.length === 0) {
     const emptyState = createElement("div", "empty-state");
-    emptyState.append(createElement("strong", "", getActiveHabits().length ? "No habits scheduled today." : "No active habits yet."));
-    emptyState.append(createElement("p", "", getActiveHabits().length ? "Your rituals will appear on their scheduled days." : "Add a habit to start building your daily rhythm."));
+    emptyState.append(createElement("strong", "", selectedHabitFilter === "today" && allActiveHabits.length ? "No habits scheduled today." : "No active habits yet."));
+    emptyState.append(createElement("p", "", selectedHabitFilter === "today" && allActiveHabits.length ? "Your rituals will appear on their scheduled days." : "Add a habit to start building your daily rhythm."));
     habitsGrid.append(emptyState);
   } else {
     const savedCompletions = readSavedCompletions(getLocalDateKey());
     activeHabits.forEach((habit) => {
+      const isScheduledToday = isHabitScheduledOnDate(habit, todayKey);
       const card = createElement("article", "habit-card");
       card.dataset.habitId = habit.id;
       const footer = createElement("div", "habit-card-status");
@@ -612,7 +618,8 @@ function renderHabits() {
       input.dataset.habitId = habit.id;
       input.hidden = true;
       input.tabIndex = -1;
-      input.checked = savedCompletions[habit.id] === true;
+      input.disabled = !isScheduledToday;
+      input.checked = isScheduledToday && savedCompletions[habit.id] === true;
       const icon = createElement("span", "habit-emoji", habit.emoji);
       icon.setAttribute("aria-hidden", "true");
       const copy = createElement("div", "habit-copy");
@@ -632,36 +639,53 @@ function renderHabits() {
         description.title = habit.description;
         copy.append(description);
       }
-      const completionButton = createElement("button", "habit-completion-button");
-      completionButton.type = "button";
-      const status = createElement("span", "habit-status-label");
-      const updateCompletionControl = () => {
-        status.textContent = input.checked ? "Completed" : "Pending";
-        completionButton.setAttribute("aria-pressed", String(input.checked));
-        completionButton.setAttribute("aria-label", `${habit.name}: ${status.textContent}`);
-        completionButton.replaceChildren(createOutlineIcon(input.checked ? "check" : "circle"), status);
-        card.classList.toggle("is-complete", input.checked);
-      };
-      updateCompletionControl();
-      completionButton.addEventListener("click", () => {
-        input.checked = !input.checked;
-        input.dispatchEvent(new Event("change", { bubbles: true }));
-      });
-      footer.append(input, completionButton);
+      if (isScheduledToday) {
+        const completionButton = createElement("button", "habit-completion-button");
+        completionButton.type = "button";
+        const status = createElement("span", "habit-status-label");
+        const updateCompletionControl = () => {
+          status.textContent = input.checked ? "Completed" : "Pending";
+          completionButton.setAttribute("aria-pressed", String(input.checked));
+          completionButton.setAttribute("aria-label", `${habit.name}: ${status.textContent}`);
+          completionButton.replaceChildren(createOutlineIcon(input.checked ? "check" : "circle"), status);
+          card.classList.toggle("is-complete", input.checked);
+        };
+        updateCompletionControl();
+        completionButton.addEventListener("click", () => {
+          input.checked = !input.checked;
+          input.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        footer.append(input, completionButton);
+        activeHabitInputs.push(input);
+      } else {
+        card.classList.add("is-unscheduled");
+        const unavailable = createElement("span", "habit-unscheduled-status", "Not scheduled today");
+        unavailable.setAttribute("role", "status");
+        unavailable.setAttribute("aria-disabled", "true");
+        unavailable.setAttribute("aria-label", `${habit.name}: Not scheduled today`);
+        footer.append(unavailable);
+      }
       const top = createElement("div", "habit-card-top");
       top.append(icon, createHabitActionMenu(habit, { includeArchive: true }));
-      activeHabitInputs.push(input);
 
-      input.addEventListener("change", () => {
-        updateCompletionControl();
-        handleHabitChange();
-      });
+      if (isScheduledToday) input.addEventListener("change", () => handleHabitChange());
       card.append(top, copy, footer);
       habitsGrid.append(card);
     });
   }
   updateSummary();
   updateCurrentStreak(getLocalDateKey());
+}
+
+function setHabitVisibilityFilter(filter) {
+  if (filter !== "today" && filter !== "all") return;
+  selectedHabitFilter = filter;
+  habitVisibilityFilters?.querySelectorAll("[data-habit-filter]").forEach((button) => {
+    const isSelected = button.dataset.habitFilter === filter;
+    button.classList.toggle("active", isSelected);
+    button.setAttribute("aria-pressed", String(isSelected));
+  });
+  renderHabits();
 }
 
 function renderArchivedHabits() {
@@ -701,8 +725,11 @@ function closeArchivedHabitsModal() {
 }
 
 function updateSummary() {
-  const totalHabits = activeHabitInputs.length;
-  const completedHabits = activeHabitInputs.filter((input) => input.checked).length;
+  const todayKey = getLocalDateKey();
+  const scheduledHabits = getScheduledHabits(todayKey);
+  const savedCompletions = readSavedCompletions(todayKey);
+  const totalHabits = scheduledHabits.length;
+  const completedHabits = scheduledHabits.filter((habit) => savedCompletions[habit.id] === true).length;
   const percentage = totalHabits === 0 ? 0 : Math.round((completedHabits / totalHabits) * 100);
   if (completedHabitsValue) completedHabitsValue.textContent = `${completedHabits} of ${totalHabits}`;
   if (dailyProgressValue) dailyProgressValue.textContent = `${percentage}%`;
@@ -1591,6 +1618,9 @@ renderHabits();
 renderArchivedHabits();
 
 addHabitButton?.addEventListener("click", () => openHabitModal());
+habitVisibilityFilters?.querySelectorAll("[data-habit-filter]").forEach((button) => {
+  button.addEventListener("click", () => setHabitVisibilityFilter(button.dataset.habitFilter));
+});
 scheduleTypeInput?.addEventListener("change", updateScheduleControls);
 weeklyDayInput?.addEventListener("change", updateScheduleControls);
 scheduleDayButtons?.querySelectorAll("[data-day]").forEach((button) => {
