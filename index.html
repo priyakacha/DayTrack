@@ -42,8 +42,7 @@
           <div>
             <p class="eyebrow">Today</p>
             <p class="current-date" id="current-date">Loading date...</p>
-            <h1>One day at a time.</h1>
-            <p class="dashboard-subtitle">Your daily habits, your own pace.</p>
+            <h1 id="daily-quote"></h1>
           </div>
         </header>
         <section class="daily-progress-card" aria-label="Today's progress">
@@ -123,12 +122,13 @@
             </table>
           </div>
           <div class="tracker-footer">
-            <p class="tracker-help">Click an eligible day to correct its completion record. Future and inactive dates cannot be edited.</p>
+            <p class="tracker-help">Click a scheduled day to correct its completion record. Future, unscheduled, and inactive dates cannot be edited.</p>
             <div class="status-legend" aria-label="Habit table status legend">
               <span><i class="legend-swatch legend-complete" aria-hidden="true">✓</i>Completed</span>
               <span><i class="legend-swatch legend-missed" aria-hidden="true">×</i>Missed</span>
               <span><i class="legend-swatch legend-today" aria-hidden="true">○</i>Today</span>
               <span><i class="legend-swatch legend-future" aria-hidden="true">·</i>Future</span>
+              <span><i class="legend-swatch legend-unscheduled" aria-hidden="true">—</i>Unscheduled</span>
               <span><i class="legend-swatch legend-inactive" aria-hidden="true">—</i>Inactive</span>
             </div>
           </div>
@@ -258,6 +258,31 @@
               <div id="habit-category-options" class="category-options" role="listbox" aria-labelledby="habit-category-label" hidden></div>
             </div>
           </div>
+          <div class="form-field schedule-field">
+            <label for="habit-schedule-type">Repeat Schedule</label>
+            <select id="habit-schedule-type" name="scheduleType">
+              <option value="daily">Every day</option>
+              <option value="weekdays">Weekdays</option>
+              <option value="weekends">Weekends</option>
+              <option value="weekly">Weekly</option>
+              <option value="custom">Custom days</option>
+            </select>
+            <div id="weekly-day-controls" class="schedule-day-controls" hidden>
+              <label for="habit-weekly-day">Day of the week</label>
+              <select id="habit-weekly-day">
+                <option value="0">Monday</option><option value="1">Tuesday</option><option value="2">Wednesday</option>
+                <option value="3">Thursday</option><option value="4">Friday</option><option value="5">Saturday</option><option value="6">Sunday</option>
+              </select>
+            </div>
+            <div id="custom-day-controls" class="schedule-day-controls" hidden>
+              <span id="custom-day-label">Choose days</span>
+              <div class="schedule-day-buttons" id="schedule-day-buttons" role="group" aria-labelledby="custom-day-label">
+                <button type="button" data-day="0" aria-pressed="false">Mon</button><button type="button" data-day="1" aria-pressed="false">Tue</button><button type="button" data-day="2" aria-pressed="false">Wed</button><button type="button" data-day="3" aria-pressed="false">Thu</button><button type="button" data-day="4" aria-pressed="false">Fri</button><button type="button" data-day="5" aria-pressed="false">Sat</button><button type="button" data-day="6" aria-pressed="false">Sun</button>
+              </div>
+            </div>
+            <p class="schedule-summary" id="schedule-summary" aria-live="polite"></p>
+            <p class="schedule-error" id="schedule-error" role="alert" hidden>Select at least one day.</p>
+          </div>
           <fieldset class="form-field emoji-field">
             <legend>Emoji icon</legend>
             <div class="emoji-options" id="emoji-options"></div>
@@ -380,6 +405,7 @@
         </div>
       </section>
     </div>
+    <script src="js/quotes.js"></script>
     <script src="js/app.js"></script>
   </body>
 </html>

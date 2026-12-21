@@ -1,6 +1,7 @@
 "use strict";
 
 const dateElement = document.querySelector("#current-date");
+const dailyQuoteElement = document.querySelector("#daily-quote");
 const addHabitButton = document.querySelector("#add-habit-button");
 const manageArchivedButton = document.querySelector("#manage-archived-button");
 const habitsGrid = document.querySelector("#habits-grid");
@@ -23,6 +24,13 @@ const habitCategoryInput = document.querySelector("#habit-category");
 const categoryButton = document.querySelector("#habit-category-button");
 const categoryValue = document.querySelector("#habit-category-value");
 const categoryOptions = document.querySelector("#habit-category-options");
+const scheduleTypeInput = document.querySelector("#habit-schedule-type");
+const weeklyDayInput = document.querySelector("#habit-weekly-day");
+const weeklyDayControls = document.querySelector("#weekly-day-controls");
+const customDayControls = document.querySelector("#custom-day-controls");
+const scheduleDayButtons = document.querySelector("#schedule-day-buttons");
+const scheduleSummary = document.querySelector("#schedule-summary");
+const scheduleError = document.querySelector("#schedule-error");
 const emojiOptions = document.querySelector("#emoji-options");
 const customEmojiInput = document.querySelector("#custom-emoji-input");
 const useCustomEmojiButton = document.querySelector("#use-custom-emoji");
@@ -87,6 +95,10 @@ const navigationItems = Array.from(document.querySelectorAll(".nav-item[data-vie
 const COMPLETIONS_PREFIX = "daytrack-completions-";
 const HABITS_STORAGE_KEY = "daytrack-habits-v1";
 const EMOJI_CHOICES = ["🌱", "💪", "💧", "🚶", "📚", "🧠", "🧘", "🎯", "🥗", "✨"];
+const WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_FULL_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const ALL_WEEKDAYS = [0, 1, 2, 3, 4, 5, 6];
+const SCHEDULE_TYPES = ["daily", "weekdays", "weekends", "weekly", "custom"];
 const LEGACY_HABITS = [
   ["wake-up-on-time", "Wake up on time", "Start the day with intention", "Morning", "🌅"],
   ["workout", "Workout", "Move your body for 30 minutes", "Morning", "💪"],
@@ -100,6 +112,7 @@ let habits = [];
 let activeHabitInputs = [];
 let editingHabitId = null;
 let selectedEmoji = EMOJI_CHOICES[0];
+let selectedCustomDays = new Set();
 let activeCategoryIndex = 0;
 let pendingArchiveId = null;
 let pendingDeleteId = null;
@@ -107,6 +120,8 @@ let selectedMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1)
 let selectedStatisticsRange = "month";
 let selectedStatisticsMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
 let pendingBackup = null;
+let displayedDateKey = getLocalDateKey();
+let midnightRefreshTimer;
 
 function getLocalDateKey(date = new Date()) {
   const year = date.getFullYear();
@@ -133,10 +148,64 @@ function isValidDateKey(value) {
 }
 
 const BACKUP_SCHEMA = "daytrack-backup";
-const BACKUP_SCHEMA_VERSION = 1;
+const BACKUP_SCHEMA_VERSION = 2;
 
 function isRealDateKey(value) {
   return isValidDateKey(value) && getLocalDateKey(dateFromKey(value)) === value;
+}
+
+function fixedScheduleDays(type) {
+  if (type === "daily") return ALL_WEEKDAYS;
+  if (type === "weekdays") return ALL_WEEKDAYS.slice(0, 5);
+  if (type === "weekends") return ALL_WEEKDAYS.slice(5);
+  return null;
+}
+
+function isValidScheduleHistory(history, createdAt) {
+  if (!Array.isArray(history) || history.length === 0 || history[0]?.effectiveFrom !== createdAt) return false;
+  let previousDate = "";
+  return history.every((entry) => {
+    if (!entry || !isRealDateKey(entry.effectiveFrom) || entry.effectiveFrom <= previousDate
+      || !SCHEDULE_TYPES.includes(entry.type) || !Array.isArray(entry.days)) return false;
+    const days = entry.days;
+    if (days.length === 0 || days.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
+      || new Set(days).size !== days.length) return false;
+    const fixed = fixedScheduleDays(entry.type);
+    if (fixed && (days.length !== fixed.length || !fixed.every((day) => days.includes(day)))) return false;
+    if (entry.type === "weekly" && days.length !== 1) return false;
+    previousDate = entry.effectiveFrom;
+    return true;
+  });
+}
+
+function defaultScheduleHistory(createdAt) {
+  return [{ effectiveFrom: createdAt, type: "daily", days: [...ALL_WEEKDAYS] }];
+}
+
+function scheduleOnDate(habit, dateKey) {
+  const history = habit.scheduleHistory;
+  for (let index = history.length - 1; index >= 0; index -= 1) {
+    if (history[index].effectiveFrom <= dateKey) return history[index];
+  }
+  return null;
+}
+
+function isHabitScheduledOnDate(habit, dateKey) {
+  if (!isHabitWithinLifetime(habit, dateKey)) return false;
+  const schedule = scheduleOnDate(habit, dateKey);
+  return schedule?.days.includes((dateFromKey(dateKey).getDay() + 6) % 7) === true;
+}
+
+function getScheduledHabits(dateKey) {
+  return habits.filter((habit) => isHabitScheduledOnDate(habit, dateKey));
+}
+
+function scheduleLabel(schedule) {
+  if (schedule.type === "daily") return "Every day";
+  if (schedule.type === "weekdays") return "Weekdays";
+  if (schedule.type === "weekends") return "Weekends";
+  if (schedule.type === "weekly") return `Every ${WEEKDAY_FULL_NAMES[schedule.days[0]]}`;
+  return schedule.days.map((day) => WEEKDAY_NAMES[day]).join(", ");
 }
 
 function collectCompletionRecords() {
@@ -167,14 +236,14 @@ function createBackupPayload() {
     schema: BACKUP_SCHEMA,
     schemaVersion: BACKUP_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
-    habits: habits.map((habit) => ({ ...habit })),
+    habits: habits.map((habit) => ({ ...habit, scheduleHistory: habit.scheduleHistory.map((entry) => ({ ...entry, days: [...entry.days] })) })),
     completions: collectCompletionRecords()
   };
 }
 
 function validateBackupPayload(payload) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return "The backup must be a JSON object.";
-  if (payload.schema !== BACKUP_SCHEMA || payload.schemaVersion !== BACKUP_SCHEMA_VERSION) return "This backup schema is unsupported.";
+  if (payload.schema !== BACKUP_SCHEMA || ![1, BACKUP_SCHEMA_VERSION].includes(payload.schemaVersion)) return "This backup schema is unsupported.";
   if (typeof payload.exportedAt !== "string" || Number.isNaN(Date.parse(payload.exportedAt))) return "The backup export timestamp is invalid.";
   if (!Array.isArray(payload.habits) || !payload.completions || typeof payload.completions !== "object" || Array.isArray(payload.completions)) return "The backup is missing habit or completion data.";
 
@@ -185,6 +254,7 @@ function validateBackupPayload(payload) {
     if (!habit.id.trim() || !habit.name.trim() || habitIds.has(habit.id) || !isRealDateKey(habit.createdAt)) return "A habit entry has an invalid or duplicate ID/date.";
     if (habit.archivedAt !== null && !isRealDateKey(habit.archivedAt)) return "A habit archive date is invalid.";
     if (habit.archivedAt && habit.archivedAt < habit.createdAt) return "A habit archive date precedes its creation date.";
+    if (payload.schemaVersion === 2 && !isValidScheduleHistory(habit.scheduleHistory, habit.createdAt)) return "A habit repeat schedule is invalid.";
     habitIds.add(habit.id);
   }
 
@@ -285,7 +355,7 @@ function replaceStoredBackupData(payload) {
     const key = localStorage.key(index);
     if (key?.startsWith(COMPLETIONS_PREFIX)) completionKeys.push(key);
   }
-  localStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(payload.habits));
+  localStorage.setItem(HABITS_STORAGE_KEY, JSON.stringify(payload.habits.map((habit) => normalizeHabit(habit))));
   completionKeys.forEach((key) => localStorage.removeItem(key));
   Object.entries(payload.completions).forEach(([dateKey, record]) => {
     localStorage.setItem(`${COMPLETIONS_PREFIX}${dateKey}`, JSON.stringify(record));
@@ -327,16 +397,20 @@ function normalizeHabit(habit, fallback = {}) {
   const name = typeof habit.name === "string" ? habit.name.trim() : "";
   if (!id || !name) return null;
 
+  const createdAt = isValidDateKey(habit.createdAt) ? habit.createdAt : (fallback.createdAt || getLocalDateKey());
   return {
     id,
     name,
     description: typeof habit.description === "string" ? habit.description.trim() : "",
     category: typeof habit.category === "string" && habit.category.trim() ? habit.category.trim() : "Personal",
     emoji: typeof habit.emoji === "string" && habit.emoji ? habit.emoji : (fallback.emoji || "✨"),
-    createdAt: isValidDateKey(habit.createdAt) ? habit.createdAt : (fallback.createdAt || getLocalDateKey()),
+    createdAt,
     archivedAt: habit.archivedAt === null || habit.archivedAt === ""
       ? null
-      : (isValidDateKey(habit.archivedAt) ? habit.archivedAt : null)
+      : (isValidDateKey(habit.archivedAt) ? habit.archivedAt : null),
+    scheduleHistory: isValidScheduleHistory(habit.scheduleHistory, createdAt)
+      ? habit.scheduleHistory.map((entry) => ({ effectiveFrom: entry.effectiveFrom, type: entry.type, days: [...entry.days].sort((a, b) => a - b) }))
+      : defaultScheduleHistory(createdAt)
   };
 }
 
@@ -369,11 +443,15 @@ function loadHabits() {
     const parsed = JSON.parse(saved);
     if (!Array.isArray(parsed)) throw new Error("Habit storage is not an array");
     const ids = new Set();
-    return parsed.map((habit) => normalizeHabit(habit)).filter((habit) => {
+    const normalized = parsed.map((habit) => normalizeHabit(habit)).filter((habit) => {
       if (!habit || ids.has(habit.id)) return false;
       ids.add(habit.id);
       return true;
     });
+    if (parsed.some((habit) => habit && !isValidScheduleHistory(habit.scheduleHistory, habit.createdAt))) {
+      writeStorage(HABITS_STORAGE_KEY, JSON.stringify(normalized));
+    }
+    return normalized;
   } catch (error) {
     const fallback = getLegacyHabits();
     writeStorage(HABITS_STORAGE_KEY, JSON.stringify(fallback));
@@ -434,11 +512,31 @@ function createOutlineIcon(name) {
     edit: "M14 5l5 5M4 20l4-1L20 7a2 2 0 0 0-4-4L4 15z",
     archive: "M3 4h18v4H3zM5 8v12h14V8M9 12h6",
     trash: "M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7",
-    close: "M6 6l12 12M18 6L6 18"
+    close: "M6 6l12 12M18 6L6 18",
+    repeat: "M4 7h14l-3-3M20 17H6l3 3M20 7v4M4 17v-4",
+    check: "M5 12l4 4L19 6",
+    circle: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0",
+    sunrise: "M3 18h18M6 14a6 6 0 0 1 12 0M12 2v3M3 7l2 2M21 7l-2 2M1 14h3M20 14h3",
+    sun: "M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0M12 2v2M12 20v2M2 12h2M20 12h2M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2",
+    moon: "M20 15a8 8 0 0 1-11-11A8 8 0 1 0 20 15Z",
+    clock: "M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M12 7v5l3 2",
+    heart: "M12 20 4 12a5 5 0 0 1 8-6 5 5 0 0 1 8 6Z",
+    leaf: "M20 3C9 2 3 6 4 13s12 9 16-10ZM4 21l11-12",
+    task: "M9 4H4v16h16V9M9 11l4 4L21 4",
+    person: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21v-2a8 8 0 0 1 16 0v2",
+    tag: "M3 3h8l10 10-8 8L3 11ZM7 7h.01"
   };
   const icon = createSvgElement("svg", { viewBox: "0 0 24 24", class: "outline-icon", "aria-hidden": "true", focusable: "false" });
   icon.append(createSvgElement("path", { d: paths[name] }));
   return icon;
+}
+
+function createHabitCategoryIcon(category) {
+  const icons = {
+    morning: "sunrise", afternoon: "sun", evening: "moon", "all day": "clock",
+    health: "heart", mindfulness: "leaf", productivity: "task", personal: "person"
+  };
+  return createOutlineIcon(icons[category.toLowerCase().trim()] || "tag");
 }
 
 function createHabitActionMenu(habit, { includeArchive = false } = {}) {
@@ -494,51 +592,71 @@ function renderHabits() {
   if (!habitsGrid) return;
   habitsGrid.replaceChildren();
   activeHabitInputs = [];
-  const activeHabits = getActiveHabits();
+  const todayKey = getLocalDateKey();
+  const activeHabits = getActiveHabits().filter((habit) => isHabitScheduledOnDate(habit, todayKey));
 
   if (activeHabits.length === 0) {
     const emptyState = createElement("div", "empty-state");
-    emptyState.append(createElement("strong", "", "No active habits yet."));
-    emptyState.append(createElement("p", "", "Add a habit to start building your daily rhythm."));
+    emptyState.append(createElement("strong", "", getActiveHabits().length ? "No habits scheduled today." : "No active habits yet."));
+    emptyState.append(createElement("p", "", getActiveHabits().length ? "Your rituals will appear on their scheduled days." : "Add a habit to start building your daily rhythm."));
     habitsGrid.append(emptyState);
   } else {
     const savedCompletions = readSavedCompletions(getLocalDateKey());
     activeHabits.forEach((habit) => {
       const card = createElement("article", "habit-card");
       card.dataset.habitId = habit.id;
-      const label = createElement("label", "habit-check habit-card-status");
+      const footer = createElement("div", "habit-card-status");
       const input = createElement("input");
       input.id = `habit-${habit.id}`;
       input.type = "checkbox";
       input.dataset.habitId = habit.id;
-      input.setAttribute("aria-label", `Complete ${habit.name}`);
+      input.hidden = true;
+      input.tabIndex = -1;
       input.checked = savedCompletions[habit.id] === true;
-      const checkbox = createElement("span", "custom-checkbox");
-      checkbox.setAttribute("aria-hidden", "true");
       const icon = createElement("span", "habit-emoji", habit.emoji);
       icon.setAttribute("aria-hidden", "true");
       const copy = createElement("div", "habit-copy");
       const name = createElement("strong", "", habit.name);
       name.title = habit.name;
-      copy.append(name, createElement("small", "habit-category", habit.category));
+      const category = createElement("small", "habit-category");
+      category.title = habit.category;
+      category.append(createHabitCategoryIcon(habit.category), createElement("span", "", habit.category));
+      copy.append(name, category);
+      const schedule = scheduleLabel(scheduleOnDate(habit, todayKey));
+      const scheduleText = createElement("small", "habit-schedule-label");
+      scheduleText.title = schedule;
+      scheduleText.append(createOutlineIcon("repeat"), createElement("span", "", schedule));
+      copy.append(scheduleText);
       if (habit.description) {
         const description = createElement("small", "habit-description", habit.description);
         description.title = habit.description;
         copy.append(description);
       }
-      const status = createElement("span", "habit-status-label", input.checked ? "Completed" : "Pending");
-      label.append(input, checkbox, status);
+      const completionButton = createElement("button", "habit-completion-button");
+      completionButton.type = "button";
+      const status = createElement("span", "habit-status-label");
+      const updateCompletionControl = () => {
+        status.textContent = input.checked ? "Completed" : "Pending";
+        completionButton.setAttribute("aria-pressed", String(input.checked));
+        completionButton.setAttribute("aria-label", `${habit.name}: ${status.textContent}`);
+        completionButton.replaceChildren(createOutlineIcon(input.checked ? "check" : "circle"), status);
+        card.classList.toggle("is-complete", input.checked);
+      };
+      updateCompletionControl();
+      completionButton.addEventListener("click", () => {
+        input.checked = !input.checked;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      footer.append(input, completionButton);
       const top = createElement("div", "habit-card-top");
       top.append(icon, createHabitActionMenu(habit, { includeArchive: true }));
-      card.classList.toggle("is-complete", input.checked);
       activeHabitInputs.push(input);
 
       input.addEventListener("change", () => {
-        status.textContent = input.checked ? "Completed" : "Pending";
-        card.classList.toggle("is-complete", input.checked);
+        updateCompletionControl();
         handleHabitChange();
       });
-      card.append(top, copy, label);
+      card.append(top, copy, footer);
       habitsGrid.append(card);
     });
   }
@@ -654,7 +772,7 @@ function buildStatisticsModel(range) {
   const dateKeys = getStatisticsDateKeys(range);
   const records = new Map(dateKeys.map((dateKey) => [dateKey, getStoredCompletionRecord(dateKey)]));
   const daily = dateKeys.map((dateKey) => {
-    const eligibleHabits = habits.filter((habit) => isHabitWithinLifetime(habit, dateKey));
+    const eligibleHabits = getScheduledHabits(dateKey);
     const record = records.get(dateKey);
     const completed = eligibleHabits.filter((habit) => record[habit.id] === true).length;
     return {
@@ -671,6 +789,7 @@ function buildStatisticsModel(range) {
   let longestPerfectStreak = 0;
   let runningPerfectStreak = 0;
   daily.forEach((day) => {
+    if (day.eligible === 0) return;
     if (day.eligible > 0 && day.completed === day.eligible) {
       runningPerfectStreak += 1;
       longestPerfectStreak = Math.max(longestPerfectStreak, runningPerfectStreak);
@@ -690,6 +809,7 @@ function buildStatisticsModel(range) {
         runningStreak = 0;
         return;
       }
+      if (!isHabitScheduledOnDate(habit, dateKey)) return;
       eligible += 1;
       if (records.get(dateKey)[habit.id] === true) {
         completed += 1;
@@ -878,16 +998,18 @@ function changeStatisticsMonth(offset) {
   renderStatistics();
 }
 
-function isFullyCompleted(dateKey) {
-  const activeIds = getActiveHabits().map((habit) => habit.id);
-  const completions = readSavedCompletions(dateKey);
-  return activeIds.length > 0 && activeIds.every((id) => completions[id] === true);
-}
-
 function updateCurrentStreak(todayKey) {
   let streak = 0;
   let dateKey = todayKey;
-  while (isFullyCompleted(dateKey)) {
+  const firstDate = habits.map((habit) => habit.createdAt).filter(isRealDateKey).sort()[0];
+  while (firstDate && dateKey >= firstDate) {
+    const scheduled = getScheduledHabits(dateKey);
+    if (scheduled.length === 0) {
+      dateKey = getPreviousDateKey(dateKey);
+      continue;
+    }
+    const record = getStoredCompletionRecord(dateKey);
+    if (!scheduled.every((habit) => record[habit.id] === true)) break;
     streak += 1;
     dateKey = getPreviousDateKey(dateKey);
   }
@@ -998,6 +1120,25 @@ function renderEmojiOptions() {
   selectedEmojiPreview.setAttribute("aria-label", `Selected emoji: ${selectedEmoji}`);
 }
 
+function scheduleFromForm() {
+  const type = scheduleTypeInput.value;
+  const days = fixedScheduleDays(type)
+    || (type === "weekly" ? [Number(weeklyDayInput.value)] : [...selectedCustomDays].sort((a, b) => a - b));
+  return { type, days: [...days] };
+}
+
+function updateScheduleControls() {
+  const type = scheduleTypeInput.value;
+  weeklyDayControls.hidden = type !== "weekly";
+  customDayControls.hidden = type !== "custom";
+  scheduleDayButtons.querySelectorAll("[data-day]").forEach((button) => {
+    button.setAttribute("aria-pressed", String(selectedCustomDays.has(Number(button.dataset.day))));
+  });
+  const schedule = scheduleFromForm();
+  scheduleSummary.textContent = schedule.days.length ? scheduleLabel(schedule) : "Choose at least one day to repeat this habit.";
+  scheduleError.hidden = true;
+}
+
 function openHabitModal(habitId = null) {
   editingHabitId = habitId;
   const habit = habits.find((item) => item.id === habitId);
@@ -1013,6 +1154,10 @@ function openHabitModal(habitId = null) {
     habitCategoryInput.value = habit.category;
     selectedEmoji = habit.emoji;
     customEmojiInput.value = EMOJI_CHOICES.includes(habit.emoji) ? "" : habit.emoji;
+    const schedule = scheduleOnDate(habit, getLocalDateKey()) || habit.scheduleHistory[0];
+    scheduleTypeInput.value = schedule.type;
+    weeklyDayInput.value = String(schedule.type === "weekly" ? schedule.days[0] : 0);
+    selectedCustomDays = new Set(schedule.type === "custom" ? schedule.days : []);
   } else {
     habitModalTitle.textContent = "A new ritual.";
     if (habitModalSubtitle) habitModalSubtitle.textContent = "Start something worth repeating.";
@@ -1020,12 +1165,16 @@ function openHabitModal(habitId = null) {
     habitForm.reset();
     selectedEmoji = EMOJI_CHOICES[0];
     customEmojiInput.value = "";
+    scheduleTypeInput.value = "daily";
+    weeklyDayInput.value = "0";
+    selectedCustomDays = new Set();
   }
   categoryValue.textContent = habitCategoryInput.value;
   closeCategoryDropdown();
   customEmojiError.hidden = true;
   customEmojiInput.removeAttribute("aria-invalid");
   renderEmojiOptions();
+  updateScheduleControls();
   setModalVisibility(habitModal, true);
   window.setTimeout(() => habitNameInput.focus(), 0);
 }
@@ -1045,6 +1194,12 @@ function createHabitId() {
 function handleHabitSubmit(event) {
   event.preventDefault();
   if (!habitForm.reportValidity()) return;
+  const schedule = scheduleFromForm();
+  if (!SCHEDULE_TYPES.includes(schedule.type) || schedule.days.length === 0) {
+    scheduleError.hidden = false;
+    (schedule.type === "custom" ? scheduleDayButtons.querySelector("button") : scheduleTypeInput).focus();
+    return;
+  }
   const values = {
     name: habitNameInput.value.trim(),
     description: habitDescriptionInput.value.trim(),
@@ -1054,9 +1209,21 @@ function handleHabitSubmit(event) {
   if (!values.name) return;
   if (editingHabitId) {
     const habit = habits.find((item) => item.id === editingHabitId);
-    if (habit) Object.assign(habit, values);
+    if (habit) {
+      Object.assign(habit, values);
+      const todayKey = getLocalDateKey();
+      const effectiveFrom = todayKey < habit.createdAt ? habit.createdAt : todayKey;
+      const current = scheduleOnDate(habit, effectiveFrom) || habit.scheduleHistory[0];
+      if (current.type !== schedule.type || current.days.join(",") !== schedule.days.join(",")) {
+        const entry = { effectiveFrom, ...schedule };
+        habit.scheduleHistory = habit.scheduleHistory.filter((item) => item.effectiveFrom < effectiveFrom);
+        habit.scheduleHistory.push(entry);
+      }
+    }
   } else {
-    habits.push({ id: createHabitId(), ...values, createdAt: getLocalDateKey(), archivedAt: null });
+    const createdAt = getLocalDateKey();
+    habits.push({ id: createHabitId(), ...values, createdAt, archivedAt: null,
+      scheduleHistory: [{ effectiveFrom: createdAt, ...schedule }] });
   }
   saveHabits();
   closeHabitModal();
@@ -1159,7 +1326,7 @@ function isHabitWithinLifetime(habit, dateKey) {
 function getHabitsForMonth(year, monthIndex, daysInMonth) {
   return habits.filter((habit) => {
     for (let day = 1; day <= daysInMonth; day += 1) {
-      if (isHabitWithinLifetime(habit, getMonthDateKey(year, monthIndex, day))) return true;
+      if (isHabitScheduledOnDate(habit, getMonthDateKey(year, monthIndex, day))) return true;
     }
     return false;
   });
@@ -1175,7 +1342,7 @@ function setCompletionForDate(habitId, dateKey, isComplete) {
 function toggleMonthlyCompletion(habitId, dateKey) {
   const habit = habits.find((item) => item.id === habitId);
   const todayKey = getLocalDateKey();
-  if (!habit || dateKey > todayKey || !isHabitWithinLifetime(habit, dateKey)) return;
+  if (!habit || dateKey > todayKey || !isHabitScheduledOnDate(habit, dateKey)) return;
 
   const record = getStoredCompletionRecord(dateKey);
   setCompletionForDate(habitId, dateKey, record[habitId] !== true);
@@ -1187,13 +1354,14 @@ function toggleMonthlyCompletion(habitId, dateKey) {
 function createMonthlyCell(habit, dateKey, todayKey, record) {
   const cell = createElement("td", "day-cell");
   const isFuture = dateKey > todayKey;
-  const isEligible = isHabitWithinLifetime(habit, dateKey) && !isFuture;
+  const isEligible = isHabitScheduledOnDate(habit, dateKey) && !isFuture;
   const isComplete = record[habit.id] === true;
   const isToday = dateKey === todayKey;
 
   if (isToday) cell.classList.add("today-column");
   if (isFuture) cell.classList.add("future-cell");
   else if (!isHabitWithinLifetime(habit, dateKey)) cell.classList.add("ineligible-cell");
+  else if (!isHabitScheduledOnDate(habit, dateKey)) cell.classList.add("unscheduled-cell");
   else {
     cell.classList.add("eligible-cell");
     if (isComplete) cell.classList.add("complete-cell");
@@ -1201,7 +1369,7 @@ function createMonthlyCell(habit, dateKey, todayKey, record) {
     else cell.classList.add("missed-cell");
   }
 
-  cell.setAttribute("aria-label", `${habit.name}, ${dateKey}: ${isComplete ? "completed" : "incomplete"}`);
+  cell.setAttribute("aria-label", `${habit.name}, ${dateKey}: ${isFuture ? "future" : !isHabitWithinLifetime(habit, dateKey) ? "inactive" : !isEligible ? "unscheduled" : isComplete ? "completed" : isToday ? "pending" : "missed"}`);
   if (isEligible) {
     cell.tabIndex = 0;
     cell.setAttribute("role", "button");
@@ -1243,7 +1411,7 @@ function renderConsistencyCalendar(year, monthIndex, daysInMonth, todayKey, mont
     const dateKey = getMonthDateKey(year, monthIndex, day);
     const isFuture = dateKey > todayKey;
     const isToday = dateKey === todayKey;
-    const eligibleHabits = monthHabits.filter((habit) => isHabitWithinLifetime(habit, dateKey));
+    const eligibleHabits = monthHabits.filter((habit) => isHabitScheduledOnDate(habit, dateKey));
     const record = getStoredCompletionRecord(dateKey);
     const completed = eligibleHabits.filter((habit) => record[habit.id] === true).length;
     const hasEligibleHabits = eligibleHabits.length > 0 && !isFuture;
@@ -1303,7 +1471,7 @@ function renderMonthlyTracker() {
   for (let day = 1; day <= daysInMonth; day += 1) {
     const dateKey = getMonthDateKey(year, monthIndex, day);
     if (dateKey > todayKey) continue;
-    const eligibleHabits = monthHabits.filter((habit) => isHabitWithinLifetime(habit, dateKey));
+    const eligibleHabits = monthHabits.filter((habit) => isHabitScheduledOnDate(habit, dateKey));
     if (eligibleHabits.length === 0) continue;
     const record = getStoredCompletionRecord(dateKey);
     const completedForDay = eligibleHabits.filter((habit) => record[habit.id] === true).length;
@@ -1330,7 +1498,7 @@ function renderMonthlyTracker() {
     for (let day = 1; day <= daysInMonth; day += 1) {
       const dateKey = getMonthDateKey(year, monthIndex, day);
       const record = getStoredCompletionRecord(dateKey);
-      const isEligibleElapsed = isHabitWithinLifetime(habit, dateKey) && dateKey <= todayKey;
+      const isEligibleElapsed = isHabitScheduledOnDate(habit, dateKey) && dateKey <= todayKey;
       if (isEligibleElapsed) {
         eligibleElapsed += 1;
         if (record[habit.id] === true) completed += 1;
@@ -1345,7 +1513,7 @@ function renderMonthlyTracker() {
 
   if (monthHabits.length === 0) {
     const row = createElement("tr", "monthly-empty-row");
-    const cell = createElement("td", "monthly-empty-row", "No habits were active during this month.");
+    const cell = createElement("td", "monthly-empty-row", "No habits were scheduled during this month.");
     cell.colSpan = daysInMonth + 2;
     row.append(cell);
     monthlyTableBody.append(row);
@@ -1386,11 +1554,35 @@ function changeSelectedMonth(offset) {
   renderMonthlyTracker();
 }
 
-if (dateElement) {
-  dateElement.textContent = new Intl.DateTimeFormat("en-US", {
+function renderDashboardHeader(date = new Date()) {
+  if (dateElement) dateElement.textContent = new Intl.DateTimeFormat("en-US", {
     weekday: "long", month: "long", day: "numeric", year: "numeric"
-  }).format(new Date());
+  }).format(date);
+  if (dailyQuoteElement) dailyQuoteElement.textContent = getDailyQuote(date);
 }
+
+function refreshForNewLocalDate() {
+  const now = new Date();
+  const todayKey = getLocalDateKey(now);
+  if (todayKey === displayedDateKey) return;
+  displayedDateKey = todayKey;
+  renderDashboardHeader(now);
+  renderHabits();
+  renderMonthlyTracker();
+  renderStatistics();
+}
+
+function scheduleMidnightRefresh() {
+  window.clearTimeout(midnightRefreshTimer);
+  const now = new Date();
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  midnightRefreshTimer = window.setTimeout(() => {
+    refreshForNewLocalDate();
+    scheduleMidnightRefresh();
+  }, midnight.getTime() - now.getTime() + 50);
+}
+
+renderDashboardHeader();
 
 habits = loadHabits();
 document.querySelectorAll(".modal-close").forEach((button) => button.replaceChildren(createOutlineIcon("close")));
@@ -1399,6 +1591,16 @@ renderHabits();
 renderArchivedHabits();
 
 addHabitButton?.addEventListener("click", () => openHabitModal());
+scheduleTypeInput?.addEventListener("change", updateScheduleControls);
+weeklyDayInput?.addEventListener("change", updateScheduleControls);
+scheduleDayButtons?.querySelectorAll("[data-day]").forEach((button) => {
+  button.addEventListener("click", () => {
+    const day = Number(button.dataset.day);
+    if (selectedCustomDays.has(day)) selectedCustomDays.delete(day);
+    else selectedCustomDays.add(day);
+    updateScheduleControls();
+  });
+});
 categoryButton?.addEventListener("click", () => {
   if (categoryOptions.hidden) openCategoryDropdown();
   else closeCategoryDropdown();
@@ -1491,6 +1693,14 @@ navigationItems.forEach((item) => {
 window.addEventListener("hashchange", () => {
   showView(window.location.hash.slice(1));
 });
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) {
+    refreshForNewLocalDate();
+    scheduleMidnightRefresh();
+  }
+});
+window.setInterval(refreshForNewLocalDate, 60_000);
+scheduleMidnightRefresh();
 
 document.addEventListener("click", (event) => {
   closeMenus();
