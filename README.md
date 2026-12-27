@@ -16,35 +16,35 @@ The following screenshots show the main DayTrack workflows.
 
 The Dashboard provides a quick view of today's scheduled habits, completion status, and overall progress.
 
-<img src="docs/screenshots/dashboard.png" alt="DayTrack Dashboard showing daily habits and the progress ring" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/dashboard.png" alt="DayTrack Dashboard showing daily habits and the progress ring" width="100%">
 
 ### Monthly Tracker — Monthly habit completion and consistency
 
 The Monthly Tracker combines the day-by-day habit overview with the monthly consistency calendar.
 
-<img src="docs/screenshots/monthly-tracker-1.png" alt="DayTrack Monthly Tracker showing monthly habit completion" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/monthly-tracker-1.png" alt="DayTrack Monthly Tracker showing monthly habit completion" width="100%">
 
-<img src="docs/screenshots/monthly-tracker-2.png" alt="DayTrack Monthly Tracker consistency calendar" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/monthly-tracker-2.png" alt="DayTrack Monthly Tracker consistency calendar" width="100%">
 
 ### Statistics & Analytics — Habit performance and historical progress
 
 The Statistics page summarizes completion trends, habit performance, and progress over time.
 
-<img src="docs/screenshots/statistics-1.png" alt="DayTrack Statistics page showing daily completion trends" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/statistics-1.png" alt="DayTrack Statistics page showing daily completion trends" width="100%">
 
-<img src="docs/screenshots/statistics-2.png" alt="DayTrack Statistics page showing habit performance" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/statistics-2.png" alt="DayTrack Statistics page showing habit performance" width="100%">
 
 ### Add Habit — Custom habits and repeat schedules
 
 The Add Habit dialog supports custom habit details, emojis, categories, and repeat schedules.
 
-<img src="docs/screenshots/add-habit.png" alt="DayTrack Add Habit dialog with habit fields and repeat schedule options" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/add-habit.png" alt="DayTrack Add Habit dialog with habit fields and repeat schedule options" width="100%">
 
 ### Backup & Restore — Export and restore personal data
 
 The Backup & Restore dialog provides local JSON export and validated restoration of habit data.
 
-<img src="docs/screenshots/backup-restore.png" alt="DayTrack Backup and Restore dialog for exporting and restoring personal data" width="100%">
+<img src="/mnt/harddrive/Documents/Backup/priya_project/DayTrack/backup-restore.png" alt="DayTrack Backup and Restore dialog for exporting and restoring personal data" width="100%">
 
 ## Features
 
